@@ -8,37 +8,38 @@ This is _not_ a full-fledged authorization server to run standalone; it is meant
 
 ## Usage
 
-```toml
-[dev-dependencies]
-oidc-mock = "0.1"
-tokio = { version = "1", features = ["macros", "rt"] }
-```
-
-```rust,ignore
+```rust
 use oidc_mock::AuthServer;
+use url::Url;
 
-#[tokio::test]
+// In your tests, use #[tokio::test] instead
+#[tokio::main]
 async fn protected_route_accepts_valid_token() -> anyhow::Result<()> {
     // 1. Start the mock AS (binds to a random local port)
     let auth_server = AuthServer::builder()
-        .aud("my-api".to_string())
-        .subject("alice".to_string())
-        .client("my-client".to_string(), "my-secret".to_string())
+        .register_authorization_code(
+            "client-id".to_string(), 
+            "client-secret".to_string(),  
+            Url::parse("http://localhost:8000/callback")?,
+        )
+        .audience("api-abc".to_string())
+        .subject("user123".to_string())
         .build()
         .await?;
 
     // 2. Point your app at it as its issuer (it fetches discovery + JWKS from here)
-    let app = my_app::build(auth_server.base_url().clone()).await?;
+    // let app = my_app::build(auth_server.base_url().clone()).await?;
 
-    // 3. Mint a valid token and call your protected endpoint
+    // 3. Mint a valid token
     let token = auth_server.access_token()?;
-    // ... send a request with `Authorization: Bearer {token}`, assert 200
+
+    // 4. Send a request with `Authorization: Bearer {token}` ...
 
     Ok(())
 }
 ```
 
-`build()` spawns the server on the current tokio runtime, so call it from `#[tokio::test]`.
+Check the [examples](./examples/) for more builder patterns & end-to-end test flows.
 
 
 ## License

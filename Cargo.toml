@@ -16,6 +16,7 @@ axum = { version = "0.8.9", features = ["form", "tokio"] }
 axum-extra = { version = "0.12.6", features = ["typed-header"] }
 chrono = "0.4.45"
 openidconnect = { version = "4.0.1", default-features = false }
+# rand/rsa pinned to openidconnect's versions to avoid duplicate copies in the tree; bump when it does
 rand = "0.8.8"
 rsa = { version = "0.9.10", default-features = false, features = ["pem"] }
 serde = "1.0.229"
@@ -26,7 +27,7 @@ tracing = "0.1.44"
 http-body-util = "0.1.5"
 jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
 openidconnect = { version = "4.0.1", default-features = false, features = ["reqwest"] }
-reqwest = "0.13.5"
+reqwest = { version = "0.12.28", default-features = false, features = ["json"] }
 serde_json = "1.0.154"
 tokio = { version = "1.54.1", features = ["rt-multi-thread"] }
 tower = { version = "0.5.3", features = ["util"] }
