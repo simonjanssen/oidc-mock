@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    http::StatusCode,
+    http::{StatusCode, header::WWW_AUTHENTICATE},
     response::{IntoResponse, Response},
 };
 use openidconnect::core::{CoreAuthErrorResponseType, CoreErrorResponseType};
@@ -39,12 +39,17 @@ impl IntoResponse for AuthServerError {
                     error: CoreErrorResponseType::InvalidGrant.to_string(),
                 }),
             ),
-            AuthServerError::InvalidClient => (
-                StatusCode::UNAUTHORIZED,
-                Json(AuthServerErrorResponse {
-                    error: CoreErrorResponseType::InvalidClient.to_string(),
-                }),
-            ),
+            // RFC 6749 §5.2: 401 must challenge the client's auth scheme (Basic is the only one we support)
+            AuthServerError::InvalidClient => {
+                return (
+                    StatusCode::UNAUTHORIZED,
+                    [(WWW_AUTHENTICATE, r#"Basic realm="oidc-mock""#)],
+                    Json(AuthServerErrorResponse {
+                        error: CoreErrorResponseType::InvalidClient.to_string(),
+                    }),
+                )
+                    .into_response();
+            }
             AuthServerError::UnsupportedGrantType => (
                 StatusCode::BAD_REQUEST,
                 Json(AuthServerErrorResponse {
