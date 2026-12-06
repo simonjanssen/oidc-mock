@@ -1259,6 +1259,7 @@ dependencies = [
  "jsonwebtoken",
  "openidconnect",
  "rand",
+ "reqwest",
  "rsa 0.9.10",
  "serde",
  "serde_json",
