@@ -1,4 +1,8 @@
-use axum::{Form, Json, extract::State, response::Redirect};
+use axum::{
+    Form, Json,
+    extract::State,
+    response::{IntoResponse, Redirect, Response},
+};
 use axum_extra::{
     TypedHeader,
     headers::{Authorization, authorization::Basic},
@@ -6,7 +10,7 @@ use axum_extra::{
 use openidconnect::{
     AccessToken, Audience, ClientId, ClientSecret, EmptyAdditionalProviderMetadata,
     EmptyExtraTokenFields, JsonWebKeySet, Nonce, PkceCodeChallenge, PkceCodeChallengeMethod,
-    PkceCodeVerifier, RedirectUrl, ResponseTypes, Scope,
+    PkceCodeVerifier, RedirectUrl, ResponseTypes, Scope, StandardTokenResponse,
     core::{
         CoreGrantType, CoreIdTokenFields, CoreJsonWebKey, CoreJwsSigningAlgorithm,
         CoreProviderMetadata, CoreResponseType, CoreSubjectIdentifierType, CoreTokenResponse,
@@ -157,7 +161,7 @@ pub(crate) async fn token(
     State(state): State<AuthServerState>,
     auth: Option<TypedHeader<Authorization<Basic>>>,
     Form(request): Form<TokenRequest>,
-) -> Result<Json<CoreTokenResponse>, AuthServerError> {
+) -> Result<Response, AuthServerError> {
     // oauth2's default is basic auth
     let Some(TypedHeader(Authorization(basic))) = auth else {
         return Err(AuthServerError::InvalidClient);
@@ -209,11 +213,13 @@ pub(crate) async fn token(
                     return Err(AuthServerError::Internal);
                 }
             };
-            Ok(Json(CoreTokenResponse::new(
+            // plain OAuth2 response: no id_token field at all (CoreTokenResponse would emit `"id_token": null`)
+            Ok(Json(StandardTokenResponse::<_, CoreTokenType>::new(
                 access_token,
                 CoreTokenType::Bearer,
-                CoreIdTokenFields::new(None, EmptyExtraTokenFields {}),
-            )))
+                EmptyExtraTokenFields {},
+            ))
+            .into_response())
         }
 
         // Authorization Code Grant
@@ -288,7 +294,8 @@ pub(crate) async fn token(
                 access_token,
                 CoreTokenType::Bearer,
                 CoreIdTokenFields::new(Some(id_token), EmptyExtraTokenFields {}),
-            )))
+            ))
+            .into_response())
         }
         _ => unreachable!(),
     }
