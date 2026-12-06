@@ -9,6 +9,9 @@ use tokio::net::TcpListener;
 
 use axum::{
     Router,
+    http::header::{CACHE_CONTROL, PRAGMA},
+    middleware::map_response,
+    response::Response,
     routing::{get, post},
 };
 
@@ -114,7 +117,13 @@ impl AuthServerBuilder {
             .route(PATH_OPENID_CONFIG, get(oidc_discovery))
             .route(PATH_JWKS, get(jwks))
             .route(PATH_AUTHORIZE, get(authorize))
-            .route(PATH_TOKEN, post(token))
+            // RFC 6749 §5.1: token responses must not be cached
+            .route(
+                PATH_TOKEN,
+                post(token).layer(map_response(|res: Response| async move {
+                    ([(CACHE_CONTROL, "no-store"), (PRAGMA, "no-cache")], res)
+                })),
+            )
             .with_state(state.clone());
 
         tokio::spawn(async move {
