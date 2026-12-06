@@ -124,8 +124,7 @@ impl AuthServerState {
 
     /// Generate valid token claims for this AS x client combination
     pub fn token_claims(&self) -> CoreIdTokenClaims {
-        // TODO: The claims depend on which flow is running, not on how the client was registered.
-        // So the grant should rather be an input param to token_claims().
+        // Technically, the claims depend on which flow is running, not on how the client was registered.
         // For now, we only allow exactly one client registered with exactly one grant type.
         // So setting the client at AS build time also sets the flow for token requests.
         match self.client.grant {

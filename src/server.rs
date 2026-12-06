@@ -105,6 +105,10 @@ pub(crate) async fn authorize(
         return Err(AuthServerError::InvalidRequest);
     }
 
+    if state.client.redirect_uri.as_ref() != Some(&request.redirect_uri) {
+        return Err(AuthServerError::InvalidRequest);
+    }
+
     if !state.audiences.contains(&request.audience) {
         return Err(AuthServerError::InvalidRequest);
     }
