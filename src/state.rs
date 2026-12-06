@@ -10,8 +10,8 @@ use openidconnect::{
     JsonWebKeyId, JsonWebKeySet, JsonWebKeySetUrl, Nonce, PrivateSigningKey, RedirectUrl,
     StandardClaims, SubjectIdentifier, TokenUrl,
     core::{
-        CoreIdToken, CoreIdTokenClaims, CoreJsonWebKey, CoreJsonWebKeySet, CoreJwsSigningAlgorithm,
-        CoreRsaPrivateSigningKey,
+        CoreGrantType, CoreIdToken, CoreIdTokenClaims, CoreJsonWebKey, CoreJsonWebKeySet,
+        CoreJwsSigningAlgorithm, CoreRsaPrivateSigningKey,
     },
     url::Url,
 };
@@ -46,56 +46,24 @@ fn generate_jwks(signing_key: CoreRsaPrivateSigningKey) -> JsonWebKeySet<CoreJso
 }
 
 pub(crate) struct AuthServerStateBuilder {
-    url: Option<Url>,
-    aud: Option<String>,
-    sub: Option<String>,
-    client_id: Option<String>,
-    client_secret: Option<String>,
+    issuer_url: Url,
+    audience: Audience,
+    subject: String,
+    clients: HashMap<ClientId, AuthClient>,
 }
 
 impl AuthServerStateBuilder {
-    pub fn new() -> Self {
+    pub fn new(
+        issuer_url: Url,
+        audience: Audience,
+        subject: String,
+        clients: HashMap<ClientId, AuthClient>,
+    ) -> Self {
         Self {
-            aud: None,
-            url: None,
-            sub: None,
-            client_id: None,
-            client_secret: None,
-        }
-    }
-
-    pub fn url(self, url: Url) -> Self {
-        Self {
-            url: Some(url),
-            ..self
-        }
-    }
-
-    pub fn aud(self, aud: String) -> Self {
-        Self {
-            aud: Some(aud),
-            ..self
-        }
-    }
-
-    pub fn sub(self, sub: String) -> Self {
-        Self {
-            sub: Some(sub),
-            ..self
-        }
-    }
-
-    pub fn client_id(self, id: String) -> Self {
-        Self {
-            client_id: Some(id),
-            ..self
-        }
-    }
-
-    pub fn client_secret(self, secret: String) -> Self {
-        Self {
-            client_secret: Some(secret),
-            ..self
+            issuer_url,
+            audience,
+            subject,
+            clients,
         }
     }
 
@@ -103,27 +71,29 @@ impl AuthServerStateBuilder {
         let pem = generate_pem();
         let signing_key = generate_signing_key(&pem);
         let jwks = generate_jwks(generate_signing_key(&pem));
-        let url = self.url.ok_or(anyhow!("server url must be set"))?;
-        let aud = self.aud.ok_or(anyhow!("audience must be set"))?;
-        let sub = self.sub.ok_or(anyhow!("sub must be set"))?;
-        let client_id = self.client_id.ok_or(anyhow!("client_id must be set"))?;
-        let client_secret = self
-            .client_secret
-            .ok_or(anyhow!("client_secret must be set"))?;
+        if self.clients.is_empty() {
+            return Err(anyhow!("at least one client must be registered!"));
+        }
         Ok(AuthServerState {
             signing_key: Arc::new(signing_key),
             jwks,
-            issuer_url: IssuerUrl::from_url(url.clone()),
-            audiences: vec![Audience::new(aud)],
-            auth_url: AuthUrl::from_url(url.join(PATH_AUTHORIZE)?),
-            jwks_url: JsonWebKeySetUrl::from_url(url.join(PATH_JWKS)?),
-            token_url: TokenUrl::from_url(url.join(PATH_TOKEN)?),
-            sub,
-            client_id: ClientId::new(client_id),
-            client_secret: ClientSecret::new(client_secret),
+            audiences: vec![self.audience],
+            auth_url: AuthUrl::from_url(self.issuer_url.join(PATH_AUTHORIZE)?),
+            jwks_url: JsonWebKeySetUrl::from_url(self.issuer_url.join(PATH_JWKS)?),
+            token_url: TokenUrl::from_url(self.issuer_url.join(PATH_TOKEN)?),
+            issuer_url: IssuerUrl::from_url(self.issuer_url),
+            sub: self.subject,
+            clients: self.clients,
             grants: Arc::default(),
         })
     }
+}
+
+/// todo: exists there an openidconenct/oauth2 type we can re-use?
+#[derive(Clone)]
+pub(crate) struct AuthClient {
+    pub client_secret: ClientSecret,
+    pub grant: CoreGrantType,
 }
 
 pub(crate) struct AuthGrant {
@@ -143,27 +113,51 @@ pub(crate) struct AuthServerState {
     pub jwks_url: JsonWebKeySetUrl,
     pub token_url: TokenUrl,
     pub sub: String,
-    pub client_id: ClientId,
-    pub client_secret: ClientSecret,
+    pub clients: HashMap<ClientId, AuthClient>,
 
     pub grants: Arc<RwLock<HashMap<String, AuthGrant>>>,
 }
 
 impl AuthServerState {
-    pub fn builder() -> AuthServerStateBuilder {
-        AuthServerStateBuilder::new()
+    pub fn builder(
+        issuer_url: Url,
+        audience: Audience,
+        subject: String,
+        clients: HashMap<ClientId, AuthClient>,
+    ) -> AuthServerStateBuilder {
+        AuthServerStateBuilder::new(issuer_url, audience, subject, clients)
     }
 
-    /// Generate valid token claims for this AS
-    pub fn token_claims(&self) -> CoreIdTokenClaims {
-        CoreIdTokenClaims::new(
-            self.issuer_url.clone(),
-            self.audiences.clone(),
-            Utc::now() + Duration::minutes(5),
-            Utc::now(),
-            StandardClaims::new(SubjectIdentifier::new(self.sub.clone())),
-            EmptyAdditionalClaims {},
-        )
+    /// Generate valid token claims for this AS x client combination
+    pub fn token_claims(&self, client_id: &ClientId) -> Result<CoreIdTokenClaims, AuthError> {
+        let Some(client) = self.clients.get(client_id) else {
+            return Err(AuthError::Any("unknown client id".to_string()));
+        };
+
+        // TODO: The claims depend on which flow is running, not on how the client was registered.
+        // So the grant should rather be an input param to token_claims().
+        // For now, we only allow clients with exactly one grant type. So selecting the client also selects the flow.
+        let claims = match client.grant {
+            CoreGrantType::AuthorizationCode => CoreIdTokenClaims::new(
+                self.issuer_url.clone(),
+                self.audiences.clone(),
+                Utc::now() + Duration::minutes(5),
+                Utc::now(),
+                StandardClaims::new(SubjectIdentifier::new(self.sub.clone())),
+                EmptyAdditionalClaims {},
+            ),
+            CoreGrantType::ClientCredentials => CoreIdTokenClaims::new(
+                self.issuer_url.clone(),
+                self.audiences.clone(),
+                Utc::now() + Duration::minutes(5),
+                Utc::now(),
+                StandardClaims::new(SubjectIdentifier::new(client_id.to_string())),
+                EmptyAdditionalClaims {},
+            ),
+            _ => return Err(AuthError::Any("invalid grant".to_string())),
+        };
+
+        Ok(claims)
     }
 
     /// Sign token claims with the AS private key
@@ -193,23 +187,7 @@ impl AuthServerState {
     }
 
     /// Generate a valid access_token for this AS
-    pub fn access_token(&self) -> Result<String, AuthError> {
-        self.encode_token(self.token_claims(), None)
-    }
-
-    /// Generate a valid id_token for this AS
-    pub fn id_token(
-        &self,
-        access_token: &AccessToken,
-        client_id: Option<ClientId>,
-        nonce: Option<Nonce>,
-    ) -> Result<String, AuthError> {
-        let claims = self.token_claims().set_nonce(nonce);
-        let claims = if let Some(client_id) = client_id {
-            claims.set_audiences(vec![Audience::new(client_id.into())])
-        } else {
-            claims
-        };
-        self.encode_token(claims, Some(access_token))
+    pub fn access_token(&self, client: &ClientId) -> Result<String, AuthError> {
+        self.encode_token(self.token_claims(client)?, None)
     }
 }

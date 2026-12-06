@@ -35,10 +35,11 @@ async fn simple_axum_app(issuer_url: Url) -> axum::Router {
 #[tokio::main]
 async fn main() -> Result<(), Error> {
     // build the authorization server mock
+
     let auth_server = AuthServer::builder()
-        .aud(TEST_AUDIENCE.to_string())
+        .audience(TEST_AUDIENCE.to_string())
         .subject(TEST_USER.to_string())
-        .client(TEST_CLIENT_ID.to_string(), TEST_CLIENT_SECRET.to_string())
+        .register_authorization_code(TEST_CLIENT_ID.to_string(), TEST_CLIENT_SECRET.to_string())
         .build()
         .await?;
     let issuer_url = auth_server.base_url(); // in production that would be a real identity provider (Keycloak, Auth0, ...)
@@ -47,7 +48,7 @@ async fn main() -> Result<(), Error> {
     let app = simple_axum_app(issuer_url.to_owned()).await;
 
     // generate a valid access_token
-    let access_token = auth_server.access_token()?;
+    let access_token = auth_server.access_token(TEST_CLIENT_ID.to_string())?;
 
     // execise your axum app -> calls auth server -> validates token
     let response = app

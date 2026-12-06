@@ -3,18 +3,20 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use openidconnect::core::CoreErrorResponseType;
+use openidconnect::core::{CoreAuthErrorResponseType, CoreErrorResponseType};
 use serde::Serialize;
 
 /// Any error raised by the AS in its capacity as HTTP server when clients call it
 #[derive(Debug)]
 pub enum AuthServerError {
     Internal,
-    BadAuthRequest(String),
-    BadTokenRequest(String),
     InvalidGrant,
     InvalidClient,
     UnsupportedGrantType,
+    UnauthorizedClient,
+    InvalidRequest,
+    InvalidScope,
+    UnsupportedResponseType,
 }
 
 #[derive(Serialize)]
@@ -30,14 +32,6 @@ impl IntoResponse for AuthServerError {
                 Json(AuthServerErrorResponse {
                     error: "internal server error".to_string(),
                 }),
-            ),
-            AuthServerError::BadAuthRequest(error) => (
-                StatusCode::FORBIDDEN,
-                Json(AuthServerErrorResponse { error }),
-            ),
-            AuthServerError::BadTokenRequest(error) => (
-                StatusCode::FORBIDDEN,
-                Json(AuthServerErrorResponse { error }),
             ),
             AuthServerError::InvalidGrant => (
                 StatusCode::BAD_REQUEST,
@@ -55,6 +49,32 @@ impl IntoResponse for AuthServerError {
                 StatusCode::BAD_REQUEST,
                 Json(AuthServerErrorResponse {
                     error: CoreErrorResponseType::UnsupportedGrantType.to_string(),
+                }),
+            ),
+            AuthServerError::UnauthorizedClient => (
+                StatusCode::BAD_REQUEST,
+                Json(AuthServerErrorResponse {
+                    error: CoreErrorResponseType::UnauthorizedClient.to_string(),
+                }),
+            ),
+            AuthServerError::InvalidRequest => (
+                StatusCode::BAD_REQUEST,
+                Json(AuthServerErrorResponse {
+                    error: CoreErrorResponseType::InvalidRequest.to_string(),
+                }),
+            ),
+            AuthServerError::InvalidScope => (
+                StatusCode::BAD_REQUEST,
+                Json(AuthServerErrorResponse {
+                    error: CoreErrorResponseType::InvalidScope.to_string(),
+                }),
+            ),
+            AuthServerError::UnsupportedResponseType => (
+                StatusCode::BAD_REQUEST,
+                Json(AuthServerErrorResponse {
+                    error: CoreAuthErrorResponseType::UnsupportedResponseType
+                        .as_ref()
+                        .to_string(),
                 }),
             ),
         }

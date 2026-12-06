@@ -1,6 +1,6 @@
 use anyhow::{Error, anyhow};
-use openidconnect::{AccessToken, ClientId, Nonce, core::CoreIdTokenClaims, url::Url};
-use std::net::SocketAddr;
+use openidconnect::{Audience, ClientId, ClientSecret, core::CoreGrantType, url::Url};
+use std::{collections::HashMap, net::SocketAddr};
 use tokio::net::TcpListener;
 
 use axum::{
@@ -11,7 +11,7 @@ use axum::{
 use crate::{
     error::AuthError,
     server::{authorize, jwks, oidc_discovery, token},
-    state::AuthServerState,
+    state::{AuthClient, AuthServerState},
 };
 
 pub(crate) const PATH_OPENID_CONFIG: &str = "/.well-known/openid-configuration";
@@ -20,56 +20,60 @@ pub(crate) const PATH_TOKEN: &str = "/token";
 pub(crate) const PATH_AUTHORIZE: &str = "/authorize";
 
 pub struct AuthServerBuilder {
-    aud: Option<String>,
-    sub: Option<String>,
-    client_id: Option<String>,
-    client_secret: Option<String>,
+    audience: Option<String>,
+    subject: Option<String>,
+    clients: HashMap<ClientId, AuthClient>,
 }
 
 impl AuthServerBuilder {
+    /// Build a new Authorization Server (AS).
     pub fn new() -> Self {
         Self {
-            aud: None,
-            sub: None,
-            client_id: None,
-            client_secret: None,
+            audience: None,
+            subject: None,
+            clients: HashMap::new(),
         }
     }
 
-    pub fn aud(self, aud: String) -> Self {
+    /// Configure the AS to issue tokens for this audience.
+    /// The value set is the value of the `aud` claim.
+    pub fn audience(self, value: String) -> Self {
         Self {
-            aud: Some(aud),
+            audience: Some(value),
             ..self
         }
     }
 
-    pub fn subject(self, sub: String) -> Self {
+    /// Configure the AS to issue tokens for this subject.
+    /// The value set is the value of the `sub` claim.
+    pub fn subject(self, value: String) -> Self {
         Self {
-            sub: Some(sub),
+            subject: Some(value),
             ..self
         }
     }
 
-    pub fn client_id(self, id: String) -> Self {
-        Self {
-            client_id: Some(id),
-            ..self
-        }
+    /// Register a new client with the AS with allowed grant.
+    fn register_client(self, id: String, secret: String, grant: CoreGrantType) -> Self {
+        let client_id = ClientId::new(id);
+        let client_secret = ClientSecret::new(secret);
+        let client = AuthClient {
+            client_secret,
+            grant,
+        };
+        let mut clients = self.clients;
+        clients.insert(client_id, client);
+        Self { clients, ..self }
     }
 
-    pub fn client_secret(self, secret: String) -> Self {
-        Self {
-            client_secret: Some(secret),
-            ..self
-        }
+    /// Register a new client with the AS that performs authorization on behalf of a user
+    pub fn register_authorization_code(self, id: String, secret: String) -> Self {
+        self.register_client(id, secret, CoreGrantType::AuthorizationCode)
     }
 
-    pub fn client(self, id: String, secret: String) -> Self {
-        Self {
-            client_id: Some(id),
-            client_secret: Some(secret),
-            ..self
-        }
+    /// Register a new client the AS that authenticates itself and acts on its own behalf (machine-to-machine)
+    pub fn register_client_credentials(self, id: String, secret: String) -> Self {
+        self.register_client(id, secret, CoreGrantType::ClientCredentials)
     }
 
     pub fn sabotage_at_hash(self) -> Self {
@@ -85,20 +89,11 @@ impl AuthServerBuilder {
     pub async fn build(self) -> Result<AuthServer, Error> {
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let addr: SocketAddr = listener.local_addr()?;
-        let url = Url::parse(&format!("http://{addr}"))?;
-        let aud = self.aud.ok_or(anyhow!("audience must be set"))?;
-        let sub = self.sub.ok_or(anyhow!("sub must be set"))?;
-        let client_id = self.client_id.ok_or(anyhow!("client_id must be set"))?;
-        let client_secret = self
-            .client_secret
-            .ok_or(anyhow!("client_secret must be set"))?;
-        let state = AuthServerState::builder()
-            .url(url)
-            .aud(aud)
-            .sub(sub)
-            .client_id(client_id)
-            .client_secret(client_secret)
-            .build()?;
+        let issuer_url = Url::parse(&format!("http://{addr}"))?;
+        let audience = Audience::new(self.audience.ok_or(anyhow!("audience must be set"))?);
+        let subject = self.subject.ok_or(anyhow!("sub must be set"))?;
+        let state =
+            AuthServerState::builder(issuer_url, audience, subject, self.clients).build()?;
         let router = Router::new()
             .route(PATH_OPENID_CONFIG, get(oidc_discovery))
             .route(PATH_JWKS, get(jwks))
@@ -133,37 +128,8 @@ impl AuthServer {
         self.state.issuer_url.url()
     }
 
-    /// Generate valid token claims for this AS
-    pub fn token_claims(&self) -> CoreIdTokenClaims {
-        self.state.token_claims()
-    }
-
-    /// Encode as access_token
-    pub fn encode_as_access_token(&self, claims: CoreIdTokenClaims) -> Result<String, AuthError> {
-        self.state.encode_token(claims, None)
-    }
-
-    /// Encode as id_token
-    pub fn encode_as_id_token(
-        &self,
-        claims: CoreIdTokenClaims,
-        access_token: Option<&AccessToken>,
-    ) -> Result<String, AuthError> {
-        self.state.encode_token(claims, access_token)
-    }
-
     /// Generate a valid access_token for this AS
-    pub fn access_token(&self) -> Result<String, AuthError> {
-        self.state.access_token()
-    }
-
-    /// Generate a valid id_token for this AS
-    pub fn id_token(
-        &self,
-        access_token: &AccessToken,
-        client_id: Option<ClientId>,
-        nonce: Option<Nonce>,
-    ) -> Result<String, AuthError> {
-        self.state.id_token(access_token, client_id, nonce)
+    pub fn access_token(&self, client_id: String) -> Result<String, AuthError> {
+        self.state.access_token(&ClientId::new(client_id))
     }
 }
