@@ -1,6 +1,6 @@
 use anyhow::{Error, anyhow};
 use openidconnect::{
-    AccessToken, Audience, ClientId, ClientSecret, Nonce,
+    AccessToken, Audience, ClientId, ClientSecret, Nonce, RedirectUrl,
     core::{CoreGrantType, CoreIdTokenClaims},
     url::Url,
 };
@@ -58,10 +58,7 @@ impl AuthServerBuilder {
     }
 
     /// Register a new client with the AS with allowed grant.
-    fn register_client(self, id: String, secret: String, grant: CoreGrantType) -> Self {
-        let id = ClientId::new(id);
-        let secret = ClientSecret::new(secret);
-        let client = AuthClient { id, secret, grant };
+    fn register_client(self, client: AuthClient) -> Self {
         Self {
             client: Some(client),
             ..self
@@ -69,13 +66,25 @@ impl AuthServerBuilder {
     }
 
     /// Register a new client with the AS that performs authorization on behalf of a user
-    pub fn register_authorization_code(self, id: String, secret: String) -> Self {
-        self.register_client(id, secret, CoreGrantType::AuthorizationCode)
+    pub fn register_authorization_code(self, id: String, secret: String, redirect: Url) -> Self {
+        let client = AuthClient {
+            id: ClientId::new(id),
+            secret: ClientSecret::new(secret),
+            grant: CoreGrantType::AuthorizationCode,
+            redirect_uri: Some(RedirectUrl::from_url(redirect)),
+        };
+        self.register_client(client)
     }
 
     /// Register a new client the AS that authenticates itself and acts on its own behalf (machine-to-machine)
     pub fn register_client_credentials(self, id: String, secret: String) -> Self {
-        self.register_client(id, secret, CoreGrantType::ClientCredentials)
+        let client = AuthClient {
+            id: ClientId::new(id),
+            secret: ClientSecret::new(secret),
+            grant: CoreGrantType::ClientCredentials,
+            redirect_uri: None,
+        };
+        self.register_client(client)
     }
 
     pub fn sabotage_at_hash(self) -> Self {
@@ -95,6 +104,11 @@ impl AuthServerBuilder {
         let audience = Audience::new(self.audience.ok_or(anyhow!("audience must be set"))?);
         let subject = self.subject.ok_or(anyhow!("subject must be set"))?;
         let client = self.client.ok_or(anyhow!("a client must be registered"))?;
+
+        if client.grant == CoreGrantType::AuthorizationCode && client.redirect_uri.is_none() {
+            return Err(anyhow!("redirect uri must be set"));
+        }
+
         let state = AuthServerState::builder(issuer_url, audience, subject, client).build()?;
         let router = Router::new()
             .route(PATH_OPENID_CONFIG, get(oidc_discovery))

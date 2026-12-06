@@ -87,6 +87,7 @@ pub(crate) struct AuthClient {
     pub id: ClientId,
     pub secret: ClientSecret,
     pub grant: CoreGrantType,
+    pub redirect_uri: Option<RedirectUrl>,
 }
 
 pub(crate) struct AuthGrant {
@@ -125,7 +126,8 @@ impl AuthServerState {
     pub fn token_claims(&self) -> CoreIdTokenClaims {
         // TODO: The claims depend on which flow is running, not on how the client was registered.
         // So the grant should rather be an input param to token_claims().
-        // For now, we only allow clients with exactly one grant type. So selecting the client also selects the flow.
+        // For now, we only allow exactly one client registered with exactly one grant type.
+        // So setting the client at AS build time also sets the flow for token requests.
         match self.client.grant {
             CoreGrantType::AuthorizationCode => CoreIdTokenClaims::new(
                 self.issuer_url.clone(),
@@ -185,6 +187,11 @@ impl AuthServerState {
         client_id: Option<ClientId>,
         nonce: Option<Nonce>,
     ) -> Result<String, AuthError> {
+        if self.client.grant == CoreGrantType::ClientCredentials {
+            return Err(AuthError::Any(
+                "cannot produce id token: client has only client credentials grant".to_string(),
+            ));
+        }
         let claims = self.token_claims().set_nonce(nonce);
         let claims = if let Some(client_id) = client_id {
             claims.set_audiences(vec![Audience::new(client_id.into())])

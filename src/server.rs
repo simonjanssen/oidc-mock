@@ -50,10 +50,7 @@ pub(crate) async fn oidc_discovery(
         EmptyAdditionalProviderMetadata {},
     )
     .set_token_endpoint(Some(state.token_url))
-    .set_grant_types_supported(Some(vec![
-        CoreGrantType::AuthorizationCode,
-        CoreGrantType::ClientCredentials,
-    ]))
+    .set_grant_types_supported(Some(vec![state.client.grant.clone()]))
     .set_scopes_supported(Some(vec![
         Scope::new("openid".to_string()),
         Scope::new("email".to_string()),
@@ -167,7 +164,7 @@ pub(crate) async fn token(
 
     if state.client.id != client_id {
         // client isn't registered with the AS at all
-        return Err(AuthServerError::InvalidRequest);
+        return Err(AuthServerError::InvalidClient);
     }
 
     if state.client.secret.secret() != client_secret.secret() {
@@ -223,6 +220,15 @@ pub(crate) async fn token(
             else {
                 return Err(AuthServerError::InvalidRequest);
             };
+
+            if let Some(client_redirect_uri) = &state.client.redirect_uri {
+                if *client_redirect_uri != redirect_uri {
+                    return Err(AuthServerError::InvalidGrant);
+                }
+            } else {
+                warn!("a client was registered that doesn't have a redirect_uri");
+                return Err(AuthServerError::Internal);
+            }
 
             let grant = {
                 let Ok(mut guard) = state.grants.write() else {

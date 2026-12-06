@@ -15,7 +15,9 @@ mod common;
 
 use common::app::{AppState, AuthenticatedPrincipal};
 
-use crate::common::config::{TEST_AUDIENCE, TEST_CLIENT_ID, TEST_CLIENT_SECRET, TEST_USER};
+use crate::common::config::{
+    TEST_AUDIENCE, TEST_CLIENT_ID, TEST_CLIENT_SECRET, TEST_REDIRECT_URL, TEST_USER,
+};
 
 /// This could be your server implementation
 async fn simple_axum_app(issuer_url: Url) -> axum::Router {
@@ -36,10 +38,16 @@ async fn simple_axum_app(issuer_url: Url) -> axum::Router {
 async fn main() -> Result<(), Error> {
     // build the authorization server mock
 
+    let redirect_url = Url::parse(TEST_REDIRECT_URL)?;
+
     let auth_server = AuthServer::builder()
         .audience(TEST_AUDIENCE.to_string())
         .subject(TEST_USER.to_string())
-        .register_authorization_code(TEST_CLIENT_ID.to_string(), TEST_CLIENT_SECRET.to_string())
+        .register_authorization_code(
+            TEST_CLIENT_ID.to_string(),
+            TEST_CLIENT_SECRET.to_string(),
+            redirect_url,
+        )
         .build()
         .await?;
     let issuer_url = auth_server.base_url(); // in production that would be a real identity provider (Keycloak, Auth0, ...)
