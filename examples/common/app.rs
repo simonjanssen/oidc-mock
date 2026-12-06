@@ -63,8 +63,12 @@ impl FromRequestParts<AppState> for AuthenticatedPrincipal {
             .ok_or(StatusCode::UNAUTHORIZED)?;
 
         // in production, you'd want to cache this instead of re-fetching at every request
-        let Ok(jwks) = fetch_jwks(state.issuer_url.clone()).await else {
-            return Err(StatusCode::BAD_GATEWAY);
+        let jwks = match fetch_jwks(state.issuer_url.clone()).await {
+            Ok(jwks) => jwks,
+            Err(err) => {
+                eprintln!("{}", err);
+                return Err(StatusCode::BAD_GATEWAY);
+            }
         };
 
         let header = jsonwebtoken::decode_header(token).map_err(|_err| StatusCode::UNAUTHORIZED)?;

@@ -1,12 +1,16 @@
-use axum::{Form, Json, extract::State, response::Redirect};
+use axum::{
+    Form, Json,
+    extract::State,
+    response::{IntoResponse, Redirect, Response},
+};
 use axum_extra::{
     TypedHeader,
     headers::{Authorization, authorization::Basic},
 };
 use openidconnect::{
-    AccessToken, Audience, ClientId, EmptyAdditionalProviderMetadata, EmptyExtraTokenFields,
-    JsonWebKeySet, Nonce, PkceCodeChallenge, PkceCodeChallengeMethod, PkceCodeVerifier,
-    RedirectUrl, ResponseTypes, Scope,
+    AccessToken, Audience, ClientId, ClientSecret, EmptyAdditionalProviderMetadata,
+    EmptyExtraTokenFields, JsonWebKeySet, Nonce, PkceCodeChallenge, PkceCodeChallengeMethod,
+    PkceCodeVerifier, RedirectUrl, ResponseTypes, Scope, StandardTokenResponse,
     core::{
         CoreGrantType, CoreIdTokenFields, CoreJsonWebKey, CoreJwsSigningAlgorithm,
         CoreProviderMetadata, CoreResponseType, CoreSubjectIdentifierType, CoreTokenResponse,
@@ -50,6 +54,7 @@ pub(crate) async fn oidc_discovery(
         EmptyAdditionalProviderMetadata {},
     )
     .set_token_endpoint(Some(state.token_url))
+    .set_grant_types_supported(Some(vec![state.client.grant.clone()]))
     .set_scopes_supported(Some(vec![
         Scope::new("openid".to_string()),
         Scope::new("email".to_string()),
@@ -86,39 +91,39 @@ pub(crate) async fn authorize(
     State(state): State<AuthServerState>,
     Form(request): Form<AuthorizationRequest>,
 ) -> Result<Redirect, AuthServerError> {
+    if state.client.id != request.client_id {
+        // client isn't registered with the AS at all
+        return Err(AuthServerError::InvalidRequest);
+    }
+
+    if state.client.grant != CoreGrantType::AuthorizationCode {
+        // client is registered but doesn't have the authorization_code grant it is requesting
+        return Err(AuthServerError::UnauthorizedClient);
+    }
+
     if request.response_type != "code" {
-        return Err(AuthServerError::BadAuthRequest(
-            "response_type not allowed".into(),
-        ));
+        return Err(AuthServerError::UnsupportedResponseType);
     }
 
     if *request.code_challenge_method != "S256" {
-        return Err(AuthServerError::BadAuthRequest(
-            "code_challenge_method not allowed".into(),
-        ));
+        return Err(AuthServerError::InvalidRequest);
     }
 
-    if state.client_id != request.client_id {
-        return Err(AuthServerError::BadAuthRequest("client not allowed".into()));
+    if state.client.redirect_uri.as_ref() != Some(&request.redirect_uri) {
+        return Err(AuthServerError::InvalidRequest);
     }
 
     if !state.audiences.contains(&request.audience) {
-        return Err(AuthServerError::BadAuthRequest(
-            "audience not allowed".into(),
-        ));
+        return Err(AuthServerError::InvalidRequest);
     }
 
-    if !request.scope.contains("openid") {
-        return Err(AuthServerError::BadAuthRequest(
-            "missing openid scope".into(),
-        ));
+    if !request.scope.split_whitespace().any(|s| s == "openid") {
+        return Err(AuthServerError::InvalidScope);
     }
 
     let code = generate_code();
     let Ok(mut redirect_uri) = Url::parse(&request.redirect_uri) else {
-        return Err(AuthServerError::BadAuthRequest(
-            "invalid redirect_uri".into(),
-        ));
+        return Err(AuthServerError::InvalidRequest);
     };
     redirect_uri
         .query_pairs_mut()
@@ -146,9 +151,9 @@ pub(crate) async fn authorize(
 #[derive(Deserialize)]
 pub(crate) struct TokenRequest {
     grant_type: CoreGrantType,
-    code: String,
-    code_verifier: PkceCodeVerifier,
-    redirect_uri: RedirectUrl,
+    code: Option<String>,
+    code_verifier: Option<PkceCodeVerifier>,
+    redirect_uri: Option<RedirectUrl>,
 }
 
 /// Token endpoint
@@ -156,83 +161,142 @@ pub(crate) async fn token(
     State(state): State<AuthServerState>,
     auth: Option<TypedHeader<Authorization<Basic>>>,
     Form(request): Form<TokenRequest>,
-) -> Result<Json<CoreTokenResponse>, AuthServerError> {
+) -> Result<Response, AuthServerError> {
     // oauth2's default is basic auth
     let Some(TypedHeader(Authorization(basic))) = auth else {
         return Err(AuthServerError::InvalidClient);
     };
     // RFC 6749 §2.3.1: id and secret are form-urlencoded before base64
-    let username = form_decode(basic.username());
-    let password = form_decode(basic.password());
+    let client_id = ClientId::new(form_decode(basic.username()));
+    let client_secret = ClientSecret::new(form_decode(basic.password()));
 
-    if *state.client_id != username {
+    if state.client.id != client_id {
+        // client isn't registered with the AS at all
         return Err(AuthServerError::InvalidClient);
     }
 
-    if *state.client_secret.secret() != password {
+    if state.client.secret.secret() != client_secret.secret() {
+        // client is registered but the secret is wrong
         return Err(AuthServerError::InvalidClient);
     }
 
-    if request.grant_type != CoreGrantType::AuthorizationCode {
-        return Err(AuthServerError::BadTokenRequest(format!(
-            "grant_type not allowed: {}",
-            request.grant_type.as_ref()
-        )));
+    if ![
+        CoreGrantType::AuthorizationCode,
+        CoreGrantType::ClientCredentials,
+    ]
+    .contains(&request.grant_type)
+    {
+        // grant type requested not supported by the AS
+        return Err(AuthServerError::UnsupportedGrantType);
     }
 
-    let grant = {
-        let Ok(mut guard) = state.grants.write() else {
-            return Err(AuthServerError::Internal);
-        };
-        guard.remove(&request.code)
-    };
-
-    let Some(grant) = grant else {
-        return Err(AuthServerError::InvalidGrant);
-    };
-
-    // we check against the grant not the state (was this code issued to this client?)
-    if *grant.client_id != username {
-        return Err(AuthServerError::InvalidClient);
+    if state.client.grant != request.grant_type {
+        // client requested a grant it isn't registered for
+        return Err(AuthServerError::UnauthorizedClient);
     }
 
-    if grant.redirect_uri != request.redirect_uri {
-        return Err(AuthServerError::InvalidGrant);
-    }
+    let TokenRequest {
+        grant_type,
+        code,
+        code_verifier,
+        redirect_uri,
+    } = request;
 
-    // PkceCodeChallenge::from_code_verifier_sha256() panics if not 43..128 characters long
-    if !(43..=128).contains(&request.code_verifier.secret().len()) {
-        return Err(AuthServerError::InvalidGrant);
-    }
-    let request_challenge = PkceCodeChallenge::from_code_verifier_sha256(&request.code_verifier);
-    if grant.challenge != request_challenge.as_str() {
-        return Err(AuthServerError::InvalidGrant);
-    }
-
-    let access_token = match state.access_token() {
-        Ok(token) => AccessToken::new(token),
-        Err(err) => {
-            warn!("failed to generate access token: {}", err);
-            return Err(AuthServerError::Internal);
+    match grant_type {
+        // Client Credentials Grant (Machine-to-Machine)
+        // https://datatracker.ietf.org/doc/html/rfc6749#section-4.4
+        CoreGrantType::ClientCredentials => {
+            let access_token = match state.access_token() {
+                Ok(token) => AccessToken::new(token),
+                Err(err) => {
+                    warn!("failed to generate access token: {}", err);
+                    return Err(AuthServerError::Internal);
+                }
+            };
+            // plain OAuth2 response: no id_token field at all (CoreTokenResponse would emit `"id_token": null`)
+            Ok(Json(StandardTokenResponse::<_, CoreTokenType>::new(
+                access_token,
+                CoreTokenType::Bearer,
+                EmptyExtraTokenFields {},
+            ))
+            .into_response())
         }
-    };
 
-    let id_token_claims = state
-        .token_claims()
-        .set_nonce(Some(grant.nonce))
-        // the grant's client id is the audience for id-tokens
-        .set_audiences(vec![Audience::new(grant.client_id.into())]);
-    let id_token = match state.sign_token(id_token_claims, Some(&access_token)) {
-        Ok(token) => token,
-        Err(err) => {
-            warn!("failed to generate id token: {}", err);
-            return Err(AuthServerError::Internal);
+        // Authorization Code Grant
+        // https://datatracker.ietf.org/doc/html/rfc6749#section-4.1
+        CoreGrantType::AuthorizationCode => {
+            let (Some(code), Some(code_verifier), Some(redirect_uri)) =
+                (code, code_verifier, redirect_uri)
+            else {
+                return Err(AuthServerError::InvalidRequest);
+            };
+
+            if let Some(client_redirect_uri) = &state.client.redirect_uri {
+                if *client_redirect_uri != redirect_uri {
+                    return Err(AuthServerError::InvalidGrant);
+                }
+            } else {
+                warn!("a client was registered that doesn't have a redirect_uri");
+                return Err(AuthServerError::Internal);
+            }
+
+            let grant = {
+                let Ok(mut guard) = state.grants.write() else {
+                    return Err(AuthServerError::Internal);
+                };
+                guard.remove(&code)
+            };
+
+            let Some(grant) = grant else {
+                return Err(AuthServerError::InvalidGrant);
+            };
+
+            // we check against the grant not the state (was this code issued to this client?)
+            if grant.client_id != client_id {
+                return Err(AuthServerError::InvalidGrant);
+            }
+
+            if grant.redirect_uri != redirect_uri {
+                return Err(AuthServerError::InvalidGrant);
+            }
+
+            // PkceCodeChallenge::from_code_verifier_sha256() panics if not 43..128 characters long
+            if !(43..=128).contains(&code_verifier.secret().len()) {
+                return Err(AuthServerError::InvalidGrant);
+            }
+            let request_challenge = PkceCodeChallenge::from_code_verifier_sha256(&code_verifier);
+            if grant.challenge != request_challenge.as_str() {
+                return Err(AuthServerError::InvalidGrant);
+            }
+
+            let access_token = match state.access_token() {
+                Ok(token) => AccessToken::new(token),
+                Err(err) => {
+                    warn!("failed to generate access token: {}", err);
+                    return Err(AuthServerError::Internal);
+                }
+            };
+
+            let id_token_claims = state
+                .token_claims()
+                .set_nonce(Some(grant.nonce))
+                // the grant's client id is the audience for id-tokens
+                .set_audiences(vec![Audience::new(grant.client_id.into())]);
+            let id_token = match state.sign_token(id_token_claims, Some(&access_token)) {
+                Ok(token) => token,
+                Err(err) => {
+                    warn!("failed to generate id token: {}", err);
+                    return Err(AuthServerError::Internal);
+                }
+            };
+
+            Ok(Json(CoreTokenResponse::new(
+                access_token,
+                CoreTokenType::Bearer,
+                CoreIdTokenFields::new(Some(id_token), EmptyExtraTokenFields {}),
+            ))
+            .into_response())
         }
-    };
-
-    Ok(Json(CoreTokenResponse::new(
-        access_token,
-        CoreTokenType::Bearer,
-        CoreIdTokenFields::new(Some(id_token), EmptyExtraTokenFields {}),
-    )))
+        _ => unreachable!(),
+    }
 }

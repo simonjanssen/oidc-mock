@@ -1,17 +1,24 @@
 use anyhow::{Error, anyhow};
-use openidconnect::{AccessToken, ClientId, Nonce, core::CoreIdTokenClaims, url::Url};
+use openidconnect::{
+    AccessToken, Audience, ClientId, ClientSecret, Nonce, RedirectUrl,
+    core::{CoreGrantType, CoreIdTokenClaims},
+    url::Url,
+};
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
 
 use axum::{
     Router,
+    http::header::{CACHE_CONTROL, PRAGMA},
+    middleware::map_response,
+    response::Response,
     routing::{get, post},
 };
 
 use crate::{
     error::AuthError,
     server::{authorize, jwks, oidc_discovery, token},
-    state::AuthServerState,
+    state::{AuthClient, AuthServerState},
 };
 
 pub(crate) const PATH_OPENID_CONFIG: &str = "/.well-known/openid-configuration";
@@ -20,56 +27,67 @@ pub(crate) const PATH_TOKEN: &str = "/token";
 pub(crate) const PATH_AUTHORIZE: &str = "/authorize";
 
 pub struct AuthServerBuilder {
-    aud: Option<String>,
-    sub: Option<String>,
-    client_id: Option<String>,
-    client_secret: Option<String>,
+    audience: Option<String>,
+    subject: Option<String>,
+    client: Option<AuthClient>,
 }
 
 impl AuthServerBuilder {
+    /// Build a new Authorization Server (AS).
     pub fn new() -> Self {
         Self {
-            aud: None,
-            sub: None,
-            client_id: None,
-            client_secret: None,
+            audience: None,
+            subject: None,
+            client: None,
         }
     }
 
-    pub fn aud(self, aud: String) -> Self {
+    /// Configure the AS to issue tokens for this audience.
+    /// The value set is the value of the `aud` claim.
+    pub fn audience(self, value: String) -> Self {
         Self {
-            aud: Some(aud),
+            audience: Some(value),
             ..self
         }
     }
 
-    pub fn subject(self, sub: String) -> Self {
+    /// Configure the AS to issue tokens for this subject.
+    /// The value set is the value of the `sub` claim.
+    pub fn subject(self, value: String) -> Self {
         Self {
-            sub: Some(sub),
+            subject: Some(value),
             ..self
         }
     }
 
-    pub fn client_id(self, id: String) -> Self {
+    /// Register a new client with the AS with allowed grant.
+    fn register_client(self, client: AuthClient) -> Self {
         Self {
-            client_id: Some(id),
+            client: Some(client),
             ..self
         }
     }
 
-    pub fn client_secret(self, secret: String) -> Self {
-        Self {
-            client_secret: Some(secret),
-            ..self
-        }
+    /// Register a new client with the AS that performs authorization on behalf of a user
+    pub fn register_authorization_code(self, id: String, secret: String, redirect: Url) -> Self {
+        let client = AuthClient {
+            id: ClientId::new(id),
+            secret: ClientSecret::new(secret),
+            grant: CoreGrantType::AuthorizationCode,
+            redirect_uri: Some(RedirectUrl::from_url(redirect)),
+        };
+        self.register_client(client)
     }
 
-    pub fn client(self, id: String, secret: String) -> Self {
-        Self {
-            client_id: Some(id),
-            client_secret: Some(secret),
-            ..self
-        }
+    /// Register a new client the AS that authenticates itself and acts on its own behalf (machine-to-machine)
+    pub fn register_client_credentials(self, id: String, secret: String) -> Self {
+        let client = AuthClient {
+            id: ClientId::new(id),
+            secret: ClientSecret::new(secret),
+            grant: CoreGrantType::ClientCredentials,
+            redirect_uri: None,
+        };
+        self.register_client(client)
     }
 
     pub fn sabotage_at_hash(self) -> Self {
@@ -85,25 +103,29 @@ impl AuthServerBuilder {
     pub async fn build(self) -> Result<AuthServer, Error> {
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let addr: SocketAddr = listener.local_addr()?;
-        let url = Url::parse(&format!("http://{addr}"))?;
-        let aud = self.aud.ok_or(anyhow!("audience must be set"))?;
-        let sub = self.sub.ok_or(anyhow!("sub must be set"))?;
-        let client_id = self.client_id.ok_or(anyhow!("client_id must be set"))?;
-        let client_secret = self
-            .client_secret
-            .ok_or(anyhow!("client_secret must be set"))?;
-        let state = AuthServerState::builder()
-            .url(url)
-            .aud(aud)
-            .sub(sub)
-            .client_id(client_id)
-            .client_secret(client_secret)
+        let issuer_url = Url::parse(&format!("http://{addr}"))?;
+        let client = self.client.ok_or(anyhow!("a client must be registered"))?;
+
+        let audience = Audience::new(self.audience.ok_or(anyhow!("audience must be set"))?);
+
+        if client.grant == CoreGrantType::AuthorizationCode && client.redirect_uri.is_none() {
+            return Err(anyhow!("redirect uri must be set"));
+        }
+
+        let state = AuthServerState::builder(issuer_url, audience, client)
+            .subject(self.subject.unwrap_or_default())
             .build()?;
         let router = Router::new()
             .route(PATH_OPENID_CONFIG, get(oidc_discovery))
             .route(PATH_JWKS, get(jwks))
             .route(PATH_AUTHORIZE, get(authorize))
-            .route(PATH_TOKEN, post(token))
+            // RFC 6749 §5.1: token responses must not be cached
+            .route(
+                PATH_TOKEN,
+                post(token).layer(map_response(|res: Response| async move {
+                    ([(CACHE_CONTROL, "no-store"), (PRAGMA, "no-cache")], res)
+                })),
+            )
             .with_state(state.clone());
 
         tokio::spawn(async move {
