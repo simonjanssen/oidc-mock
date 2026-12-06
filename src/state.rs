@@ -1,4 +1,4 @@
-use anyhow::Error;
+use anyhow::{Error, anyhow};
 use std::{
     collections::HashMap,
     sync::{Arc, RwLock},
@@ -48,17 +48,24 @@ fn generate_jwks(signing_key: CoreRsaPrivateSigningKey) -> JsonWebKeySet<CoreJso
 pub(crate) struct AuthServerStateBuilder {
     issuer_url: Url,
     audience: Audience,
-    subject: String,
     client: AuthClient,
+    subject: Option<String>,
 }
 
 impl AuthServerStateBuilder {
-    pub fn new(issuer_url: Url, audience: Audience, subject: String, client: AuthClient) -> Self {
+    pub fn new(issuer_url: Url, audience: Audience, client: AuthClient) -> Self {
         Self {
             issuer_url,
             audience,
-            subject,
             client,
+            subject: None,
+        }
+    }
+
+    pub fn subject(self, value: String) -> Self {
+        Self {
+            subject: Some(value),
+            ..self
         }
     }
 
@@ -66,6 +73,11 @@ impl AuthServerStateBuilder {
         let pem = generate_pem();
         let signing_key = generate_signing_key(&pem);
         let jwks = generate_jwks(generate_signing_key(&pem));
+
+        if self.client.grant == CoreGrantType::AuthorizationCode && self.subject.is_none() {
+            return Err(anyhow!("subject must be set for authorization code grant"));
+        }
+
         Ok(AuthServerState {
             signing_key: Arc::new(signing_key),
             jwks,
@@ -74,7 +86,7 @@ impl AuthServerStateBuilder {
             jwks_url: JsonWebKeySetUrl::from_url(self.issuer_url.join(PATH_JWKS)?),
             token_url: TokenUrl::from_url(self.issuer_url.join(PATH_TOKEN)?),
             issuer_url: IssuerUrl::from_url(self.issuer_url),
-            sub: self.subject,
+            subject: self.subject,
             client: self.client,
             grants: Arc::default(),
         })
@@ -106,7 +118,7 @@ pub(crate) struct AuthServerState {
     pub auth_url: AuthUrl,
     pub jwks_url: JsonWebKeySetUrl,
     pub token_url: TokenUrl,
-    pub sub: String,
+    pub subject: Option<String>,
     pub client: AuthClient,
 
     pub grants: Arc<RwLock<HashMap<String, AuthGrant>>>,
@@ -116,10 +128,9 @@ impl AuthServerState {
     pub fn builder(
         issuer_url: Url,
         audience: Audience,
-        subject: String,
         client: AuthClient,
     ) -> AuthServerStateBuilder {
-        AuthServerStateBuilder::new(issuer_url, audience, subject, client)
+        AuthServerStateBuilder::new(issuer_url, audience, client)
     }
 
     /// Generate valid token claims for this AS x client combination
@@ -128,14 +139,17 @@ impl AuthServerState {
         // For now, we only allow exactly one client registered with exactly one grant type.
         // So setting the client at AS build time also sets the flow for token requests.
         match self.client.grant {
-            CoreGrantType::AuthorizationCode => CoreIdTokenClaims::new(
-                self.issuer_url.clone(),
-                self.audiences.clone(),
-                Utc::now() + Duration::minutes(5),
-                Utc::now(),
-                StandardClaims::new(SubjectIdentifier::new(self.sub.clone())),
-                EmptyAdditionalClaims {},
-            ),
+            CoreGrantType::AuthorizationCode => {
+                let subject = self.subject.clone().expect("subject should be set");
+                CoreIdTokenClaims::new(
+                    self.issuer_url.clone(),
+                    self.audiences.clone(),
+                    Utc::now() + Duration::minutes(5),
+                    Utc::now(),
+                    StandardClaims::new(SubjectIdentifier::new(subject)),
+                    EmptyAdditionalClaims {},
+                )
+            }
             CoreGrantType::ClientCredentials => CoreIdTokenClaims::new(
                 self.issuer_url.clone(),
                 self.audiences.clone(),

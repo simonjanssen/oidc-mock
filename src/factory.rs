@@ -104,15 +104,17 @@ impl AuthServerBuilder {
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let addr: SocketAddr = listener.local_addr()?;
         let issuer_url = Url::parse(&format!("http://{addr}"))?;
-        let audience = Audience::new(self.audience.ok_or(anyhow!("audience must be set"))?);
-        let subject = self.subject.ok_or(anyhow!("subject must be set"))?;
         let client = self.client.ok_or(anyhow!("a client must be registered"))?;
+
+        let audience = Audience::new(self.audience.ok_or(anyhow!("audience must be set"))?);
 
         if client.grant == CoreGrantType::AuthorizationCode && client.redirect_uri.is_none() {
             return Err(anyhow!("redirect uri must be set"));
         }
 
-        let state = AuthServerState::builder(issuer_url, audience, subject, client).build()?;
+        let state = AuthServerState::builder(issuer_url, audience, client)
+            .subject(self.subject.unwrap_or_default())
+            .build()?;
         let router = Router::new()
             .route(PATH_OPENID_CONFIG, get(oidc_discovery))
             .route(PATH_JWKS, get(jwks))
