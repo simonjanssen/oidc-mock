@@ -90,14 +90,14 @@ pub(crate) async fn authorize(
     State(state): State<AuthServerState>,
     Form(request): Form<AuthorizationRequest>,
 ) -> Result<Redirect, AuthServerError> {
-    if let Some(registered_client) = state.clients.get(&request.client_id) {
-        if registered_client.grant != CoreGrantType::AuthorizationCode {
-            // client is registered but doesn't have the authorization_code grant it is requesting
-            return Err(AuthServerError::UnauthorizedClient);
-        }
-    } else {
+    if state.client.id != request.client_id {
         // client isn't registered with the AS at all
         return Err(AuthServerError::InvalidRequest);
+    }
+
+    if state.client.grant != CoreGrantType::AuthorizationCode {
+        // client is registered but doesn't have the authorization_code grant it is requesting
+        return Err(AuthServerError::UnauthorizedClient);
     }
 
     if request.response_type != "code" {
@@ -165,12 +165,12 @@ pub(crate) async fn token(
     let client_id = ClientId::new(form_decode(basic.username()));
     let client_secret = ClientSecret::new(form_decode(basic.password()));
 
-    let Some(registered_client) = state.clients.get(&client_id) else {
+    if state.client.id != client_id {
         // client isn't registered with the AS at all
-        return Err(AuthServerError::InvalidClient);
-    };
+        return Err(AuthServerError::InvalidRequest);
+    }
 
-    if registered_client.client_secret.secret() != client_secret.secret() {
+    if state.client.secret.secret() != client_secret.secret() {
         // client is registered but the secret is wrong
         return Err(AuthServerError::InvalidClient);
     }
@@ -185,7 +185,7 @@ pub(crate) async fn token(
         return Err(AuthServerError::UnsupportedGrantType);
     }
 
-    if registered_client.grant != request.grant_type {
+    if state.client.grant != request.grant_type {
         // client requested a grant it isn't registered for
         return Err(AuthServerError::UnauthorizedClient);
     }
@@ -201,7 +201,7 @@ pub(crate) async fn token(
         // Client Credentials Grant (Machine-to-Machine)
         // https://datatracker.ietf.org/doc/html/rfc6749#section-4.4
         CoreGrantType::ClientCredentials => {
-            let access_token = match state.access_token(&client_id) {
+            let access_token = match state.access_token() {
                 Ok(token) => AccessToken::new(token),
                 Err(err) => {
                     warn!("failed to generate access token: {}", err);
@@ -253,7 +253,7 @@ pub(crate) async fn token(
                 return Err(AuthServerError::InvalidGrant);
             }
 
-            let access_token = match state.access_token(&grant.client_id) {
+            let access_token = match state.access_token() {
                 Ok(token) => AccessToken::new(token),
                 Err(err) => {
                     warn!("failed to generate access token: {}", err);
@@ -262,11 +262,7 @@ pub(crate) async fn token(
             };
 
             let id_token_claims = state
-                .token_claims(&grant.client_id)
-                .map_err(|err| {
-                    warn!("{}", err);
-                    AuthServerError::Internal
-                })?
+                .token_claims()
                 .set_nonce(Some(grant.nonce))
                 // the grant's client id is the audience for id-tokens
                 .set_audiences(vec![Audience::new(grant.client_id.into())]);

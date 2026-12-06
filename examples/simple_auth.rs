@@ -48,7 +48,7 @@ async fn main() -> Result<(), Error> {
     let app = simple_axum_app(issuer_url.to_owned()).await;
 
     // generate a valid access_token
-    let access_token = auth_server.access_token(TEST_CLIENT_ID.to_string())?;
+    let access_token = auth_server.access_token()?;
 
     // execise your axum app -> calls auth server -> validates token
     let response = app

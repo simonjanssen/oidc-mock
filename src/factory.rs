@@ -1,6 +1,10 @@
 use anyhow::{Error, anyhow};
-use openidconnect::{Audience, ClientId, ClientSecret, core::CoreGrantType, url::Url};
-use std::{collections::HashMap, net::SocketAddr};
+use openidconnect::{
+    AccessToken, Audience, ClientId, ClientSecret, Nonce,
+    core::{CoreGrantType, CoreIdTokenClaims},
+    url::Url,
+};
+use std::net::SocketAddr;
 use tokio::net::TcpListener;
 
 use axum::{
@@ -22,7 +26,7 @@ pub(crate) const PATH_AUTHORIZE: &str = "/authorize";
 pub struct AuthServerBuilder {
     audience: Option<String>,
     subject: Option<String>,
-    clients: HashMap<ClientId, AuthClient>,
+    client: Option<AuthClient>,
 }
 
 impl AuthServerBuilder {
@@ -31,7 +35,7 @@ impl AuthServerBuilder {
         Self {
             audience: None,
             subject: None,
-            clients: HashMap::new(),
+            client: None,
         }
     }
 
@@ -55,15 +59,13 @@ impl AuthServerBuilder {
 
     /// Register a new client with the AS with allowed grant.
     fn register_client(self, id: String, secret: String, grant: CoreGrantType) -> Self {
-        let client_id = ClientId::new(id);
-        let client_secret = ClientSecret::new(secret);
-        let client = AuthClient {
-            client_secret,
-            grant,
-        };
-        let mut clients = self.clients;
-        clients.insert(client_id, client);
-        Self { clients, ..self }
+        let id = ClientId::new(id);
+        let secret = ClientSecret::new(secret);
+        let client = AuthClient { id, secret, grant };
+        Self {
+            client: Some(client),
+            ..self
+        }
     }
 
     /// Register a new client with the AS that performs authorization on behalf of a user
@@ -91,9 +93,9 @@ impl AuthServerBuilder {
         let addr: SocketAddr = listener.local_addr()?;
         let issuer_url = Url::parse(&format!("http://{addr}"))?;
         let audience = Audience::new(self.audience.ok_or(anyhow!("audience must be set"))?);
-        let subject = self.subject.ok_or(anyhow!("sub must be set"))?;
-        let state =
-            AuthServerState::builder(issuer_url, audience, subject, self.clients).build()?;
+        let subject = self.subject.ok_or(anyhow!("subject must be set"))?;
+        let client = self.client.ok_or(anyhow!("a client must be registered"))?;
+        let state = AuthServerState::builder(issuer_url, audience, subject, client).build()?;
         let router = Router::new()
             .route(PATH_OPENID_CONFIG, get(oidc_discovery))
             .route(PATH_JWKS, get(jwks))
@@ -128,8 +130,37 @@ impl AuthServer {
         self.state.issuer_url.url()
     }
 
+    /// Generate valid token claims for this AS
+    pub fn token_claims(&self) -> CoreIdTokenClaims {
+        self.state.token_claims()
+    }
+
+    /// Encode as access_token
+    pub fn encode_as_access_token(&self, claims: CoreIdTokenClaims) -> Result<String, AuthError> {
+        self.state.encode_token(claims, None)
+    }
+
+    /// Encode as id_token
+    pub fn encode_as_id_token(
+        &self,
+        claims: CoreIdTokenClaims,
+        access_token: Option<&AccessToken>,
+    ) -> Result<String, AuthError> {
+        self.state.encode_token(claims, access_token)
+    }
+
     /// Generate a valid access_token for this AS
-    pub fn access_token(&self, client_id: String) -> Result<String, AuthError> {
-        self.state.access_token(&ClientId::new(client_id))
+    pub fn access_token(&self) -> Result<String, AuthError> {
+        self.state.access_token()
+    }
+
+    /// Generate a valid id_token for this AS
+    pub fn id_token(
+        &self,
+        access_token: &AccessToken,
+        client_id: Option<ClientId>,
+        nonce: Option<Nonce>,
+    ) -> Result<String, AuthError> {
+        self.state.id_token(access_token, client_id, nonce)
     }
 }
