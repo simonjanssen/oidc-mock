@@ -42,18 +42,18 @@ impl AuthServerBuilder {
 
     /// Configure the AS to issue tokens for this audience.
     /// The value set is the value of the `aud` claim.
-    pub fn audience(self, value: String) -> Self {
+    pub fn audience(self, value: impl Into<String>) -> Self {
         Self {
-            audience: Some(value),
+            audience: Some(value.into()),
             ..self
         }
     }
 
     /// Configure the AS to issue tokens for this subject.
     /// The value set is the value of the `sub` claim.
-    pub fn subject(self, value: String) -> Self {
+    pub fn subject(self, value: impl Into<String>) -> Self {
         Self {
-            subject: Some(value),
+            subject: Some(value.into()),
             ..self
         }
     }
@@ -67,10 +67,15 @@ impl AuthServerBuilder {
     }
 
     /// Register a new client with the AS that performs authorization on behalf of a user
-    pub fn register_authorization_code(self, id: String, secret: String, redirect: Url) -> Self {
+    pub fn register_authorization_code(
+        self,
+        id: impl Into<String>,
+        secret: impl Into<String>,
+        redirect: Url,
+    ) -> Self {
         let client = AuthClient {
-            id: ClientId::new(id),
-            secret: ClientSecret::new(secret),
+            id: ClientId::new(id.into()),
+            secret: ClientSecret::new(secret.into()),
             grant: CoreGrantType::AuthorizationCode,
             redirect_uri: Some(RedirectUrl::from_url(redirect)),
         };
@@ -78,10 +83,14 @@ impl AuthServerBuilder {
     }
 
     /// Register a new client the AS that authenticates itself and acts on its own behalf (machine-to-machine)
-    pub fn register_client_credentials(self, id: String, secret: String) -> Self {
+    pub fn register_client_credentials(
+        self,
+        id: impl Into<String>,
+        secret: impl Into<String>,
+    ) -> Self {
         let client = AuthClient {
-            id: ClientId::new(id),
-            secret: ClientSecret::new(secret),
+            id: ClientId::new(id.into()),
+            secret: ClientSecret::new(secret.into()),
             grant: CoreGrantType::ClientCredentials,
             redirect_uri: None,
         };

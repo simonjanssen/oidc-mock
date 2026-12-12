@@ -18,12 +18,12 @@ async fn protected_route_accepts_valid_token() -> anyhow::Result<()> {
     // 1. Start the mock AS (binds to a random local port)
     let auth_server = AuthServer::builder()
         .register_authorization_code(
-            "client-id".to_string(), 
-            "client-secret".to_string(),  
+            "client-id", 
+            "client-secret",  
             Url::parse("http://localhost:8000/callback")?,
         )
-        .audience("api-abc".to_string())
-        .subject("user123".to_string())
+        .audience("api-abc")
+        .subject("user123")
         .build()
         .await?;
 
@@ -31,7 +31,7 @@ async fn protected_route_accepts_valid_token() -> anyhow::Result<()> {
     // let app = my_app::build(auth_server.base_url().clone()).await?;
 
     // 3. Mint a valid token
-    let token = auth_server.access_token()?;
+    let token = auth_server.access_token();
 
     // 4. Send a request with `Authorization: Bearer {token}` ...
 

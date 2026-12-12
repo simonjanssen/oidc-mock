@@ -6,9 +6,9 @@ use serde_json::Value;
 /// AS with a single client_credentials client `id:secret`
 async fn server() -> AuthServer {
     AuthServer::builder()
-        .audience("api".into())
-        .subject("user".into())
-        .register_client_credentials("id".into(), "secret".into())
+        .audience("api")
+        .subject("user")
+        .register_client_credentials("id", "secret")
         .build()
         .await
         .unwrap()
