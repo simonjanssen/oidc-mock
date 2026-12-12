@@ -89,15 +89,15 @@ impl AuthServerBuilder {
         self.register_client(client)
     }
 
-    pub fn sabotage_at_hash(self) -> Self {
-        todo!(
-            "let the mock return a different access_token than the one it put into the id-tokens at_hash"
-        )
-    }
+    // pub fn sabotage_at_hash(self) -> Self {
+    //     todo!(
+    //         "let the mock return a different access_token than the one it put into the id-tokens at_hash"
+    //     )
+    // }
 
-    pub fn sabotage_id_token(self) -> Self {
-        todo!("let the mock return invalid id tokens: wrong iss, aud, bad signature, missing")
-    }
+    // pub fn sabotage_id_token(self) -> Self {
+    //     todo!("let the mock return invalid id tokens: wrong iss, aud, bad signature, missing")
+    // }
 
     pub async fn build(self) -> Result<AuthServer, Error> {
         let listener = TcpListener::bind("127.0.0.1:0").await?;
@@ -111,9 +111,14 @@ impl AuthServerBuilder {
             return Err(anyhow!("redirect uri must be set"));
         }
 
-        let state = AuthServerState::builder(issuer_url, audience, client)
-            .subject(self.subject.unwrap_or_default())
-            .build()?;
+        let mut builder = AuthServerState::builder(issuer_url, audience, client);
+        builder = if let Some(subject) = self.subject {
+            builder.subject(subject)
+        } else {
+            builder
+        };
+
+        let state = builder.build()?;
         let router = Router::new()
             .route(PATH_OPENID_CONFIG, get(oidc_discovery))
             .route(PATH_JWKS, get(jwks))
