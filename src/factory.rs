@@ -99,16 +99,6 @@ impl AuthServerBuilder {
         self.register_client(client)
     }
 
-    // pub fn sabotage_at_hash(self) -> Self {
-    //     todo!(
-    //         "let the mock return a different access_token than the one it put into the id-tokens at_hash"
-    //     )
-    // }
-
-    // pub fn sabotage_id_token(self) -> Self {
-    //     todo!("let the mock return invalid id tokens: wrong iss, aud, bad signature, missing")
-    // }
-
     pub async fn build(self) -> Result<AuthServer, AuthConfigError> {
         // config checks first (fail fast)
         let client = self.client.ok_or(AuthConfigError::Missing(
