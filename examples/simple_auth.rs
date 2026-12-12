@@ -41,13 +41,9 @@ async fn main() -> Result<(), Error> {
     let redirect_url = Url::parse(TEST_REDIRECT_URL)?;
 
     let auth_server = AuthServer::builder()
-        .audience(TEST_AUDIENCE.to_string())
-        .subject(TEST_USER.to_string())
-        .register_authorization_code(
-            TEST_CLIENT_ID.to_string(),
-            TEST_CLIENT_SECRET.to_string(),
-            redirect_url,
-        )
+        .audience(TEST_AUDIENCE)
+        .subject(TEST_USER)
+        .register_authorization_code(TEST_CLIENT_ID, TEST_CLIENT_SECRET, redirect_url)
         .build()
         .await?;
     let issuer_url = auth_server.base_url(); // in production that would be a real identity provider (Keycloak, Auth0, ...)
