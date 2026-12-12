@@ -25,6 +25,7 @@ pub(crate) const PATH_JWKS: &str = "/jwks";
 pub(crate) const PATH_TOKEN: &str = "/token";
 pub(crate) const PATH_AUTHORIZE: &str = "/authorize";
 
+#[must_use]
 pub struct AuthServerBuilder {
     audience: Option<String>,
     subject: Option<String>,
@@ -162,6 +163,9 @@ impl Default for AuthServerBuilder {
     }
 }
 
+/// A running mock AS. The server shuts down when this value is dropped,
+/// so bind it for the duration of the test (`let server = ...`, not `let _ = ...`).
+#[must_use = "the server shuts down when dropped; bind it, e.g. `let server = ...`"]
 pub struct AuthServer {
     state: AuthServerState,
     task: JoinHandle<()>,
