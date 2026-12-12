@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.4.0](https://github.com/simonjanssen/oidc-mock/compare/v0.3.0...v0.4.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** make crate internals private
+* **errors:** replace `anyhow` with `AuthConfigError`
+* **api:** builder takes `impl Into<String>`, validates client, audience and subject in `build()`
+* **api:** simplify token methods to `access_token`, `id_token`, `*_claims` and `sign`
+* **token:** add `azp`, `client_id` and `jti` claims
+
+### Features
+
+* **token:** add `azp`, `client_id` and `jti` claims ([21ecb37](https://github.com/simonjanssen/oidc-mock/commit/21ecb37032da07ad615b4db6d8d459967ff4f15b))
+
+
+### Bug Fixes
+
+* **server:** stop server when `AuthServer` is dropped ([21ecb37](https://github.com/simonjanssen/oidc-mock/commit/21ecb37032da07ad615b4db6d8d459967ff4f15b))
+
+
+### Code Refactoring
+
+* **api:** builder takes `impl Into<String>`, validates client, audience and subject in `build()` ([21ecb37](https://github.com/simonjanssen/oidc-mock/commit/21ecb37032da07ad615b4db6d8d459967ff4f15b))
+* **api:** make crate internals private ([21ecb37](https://github.com/simonjanssen/oidc-mock/commit/21ecb37032da07ad615b4db6d8d459967ff4f15b))
+* **api:** simplify token methods to `access_token`, `id_token`, `*_claims` and `sign` ([21ecb37](https://github.com/simonjanssen/oidc-mock/commit/21ecb37032da07ad615b4db6d8d459967ff4f15b))
+* **errors:** replace `anyhow` with `AuthConfigError` ([21ecb37](https://github.com/simonjanssen/oidc-mock/commit/21ecb37032da07ad615b4db6d8d459967ff4f15b))
+
 ## [0.3.0](https://github.com/simonjanssen/oidc-mock/compare/v0.2.1...v0.3.0) (2026-12-06)
 
 
