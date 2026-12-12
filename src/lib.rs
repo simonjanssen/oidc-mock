@@ -1,9 +1,13 @@
 #![doc = include_str!("../README.md")]
 
-pub mod error;
-pub mod factory;
-pub mod server;
-pub mod state;
-pub mod utils;
+mod error;
+mod factory;
+mod server;
+mod state;
+mod utils;
 
-pub use factory::AuthServer;
+// public api
+pub use error::AuthError;
+pub use factory::{AuthServer, AuthServerBuilder};
+pub use openidconnect; // AccessToken, Nonce, ClientId, Url appear in public signatures
+pub use state::{ExtraClaims, TokenClaims};
