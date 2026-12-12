@@ -250,17 +250,12 @@ pub(crate) async fn token(
                 return Err(AuthServerError::InvalidGrant);
             }
 
-            let access_token = AccessToken::new(state.access_token());
-
-            let id_token_claims = state
-                .token_claims()
-                .set_nonce(Some(grant.nonce))
-                // the grant's client id is the audience for id-tokens
-                .set_audiences(vec![Audience::new(grant.client_id.into())]);
-            let id_token = state.sign_token(id_token_claims, Some(&access_token));
+            let access_token = state.access_token();
+            let id_token =
+                state.sign_token(state.id_token_claims(&access_token, Some(grant.nonce.secret())));
 
             Ok(Json(StandardTokenResponse::<_, CoreTokenType>::new(
-                access_token,
+                AccessToken::new(access_token),
                 CoreTokenType::Bearer,
                 IdTokenFields::new(Some(id_token), EmptyExtraTokenFields {}),
             ))

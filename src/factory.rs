@@ -1,7 +1,4 @@
-use openidconnect::{
-    AccessToken, Audience, ClientId, ClientSecret, Nonce, RedirectUrl, core::CoreGrantType,
-    url::Url,
-};
+use openidconnect::{Audience, ClientId, ClientSecret, RedirectUrl, core::CoreGrantType, url::Url};
 use std::net::SocketAddr;
 use tokio::{net::TcpListener, task::JoinHandle};
 use tracing::warn;
@@ -172,23 +169,25 @@ impl AuthServer {
         self.state.issuer_url.url()
     }
 
-    /// Generate valid token claims for this AS
-    pub fn token_claims(&self) -> TokenClaims {
-        self.state.token_claims()
+    /// Valid access token claims for this AS, to modify and [`sign`](Self::sign)
+    /// (e.g. expired, wrong `aud` or `iss`)
+    pub fn access_token_claims(&self) -> TokenClaims {
+        self.state.access_token_claims()
     }
 
-    /// Encode as access_token
-    pub fn encode_as_access_token(&self, claims: TokenClaims) -> String {
-        self.state.encode_token(claims, None)
+    /// Valid id token claims for this AS, to modify and [`sign`](Self::sign).
+    /// `aud` is the registered client, `at_hash` binds `access_token`.
+    ///
+    /// # Panics
+    ///
+    /// If the registered client uses the client credentials grant (no end-user, so no id_token).
+    pub fn id_token_claims(&self, access_token: &str, nonce: Option<&str>) -> TokenClaims {
+        self.state.id_token_claims(access_token, nonce)
     }
 
-    /// Encode as id_token
-    pub fn encode_as_id_token(
-        &self,
-        claims: TokenClaims,
-        access_token: Option<&AccessToken>,
-    ) -> String {
-        self.state.encode_token(claims, access_token)
+    /// Sign claims with this AS's private key into a JWT
+    pub fn sign(&self, claims: TokenClaims) -> String {
+        self.state.sign(claims)
     }
 
     /// Generate a valid access_token for this AS
@@ -196,18 +195,13 @@ impl AuthServer {
         self.state.access_token()
     }
 
-    /// Generate a valid id_token for this AS
+    /// Generate a valid id_token for this AS, bound to `access_token`
     ///
     /// # Panics
     ///
     /// If the registered client uses the client credentials grant (no end-user, so no id_token).
-    pub fn id_token(
-        &self,
-        access_token: &AccessToken,
-        client_id: Option<ClientId>,
-        nonce: Option<Nonce>,
-    ) -> String {
-        self.state.id_token(access_token, client_id, nonce)
+    pub fn id_token(&self, access_token: &str, nonce: Option<&str>) -> String {
+        self.state.id_token(access_token, nonce)
     }
 }
 

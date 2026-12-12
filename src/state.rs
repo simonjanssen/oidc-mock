@@ -5,8 +5,8 @@ use std::{
 
 use chrono::{Duration, Utc};
 use openidconnect::{
-    AccessToken, AdditionalClaims, Audience, AuthUrl, ClientId, ClientSecret, IdToken,
-    IdTokenClaims, IssuerUrl, JsonWebKeyId, JsonWebKeySet, JsonWebKeySetUrl, Nonce,
+    AccessToken, AccessTokenHash, AdditionalClaims, Audience, AuthUrl, ClientId, ClientSecret,
+    IdToken, IdTokenClaims, IssuerUrl, JsonWebKeyId, JsonWebKeySet, JsonWebKeySetUrl, Nonce,
     PrivateSigningKey, RedirectUrl, StandardClaims, SubjectIdentifier, TokenUrl,
     core::{
         CoreGenderClaim, CoreGrantType, CoreJsonWebKey, CoreJsonWebKeySet,
@@ -150,79 +150,72 @@ impl AuthServerState {
         AuthServerStateBuilder::new(issuer_url, audience, client)
     }
 
-    /// Generate valid token claims for this AS x client combination
-    pub fn token_claims(&self) -> TokenClaims {
+    /// Valid access token claims for this AS x client combination
+    pub fn access_token_claims(&self) -> TokenClaims {
         // Technically, the claims depend on which flow is running, not on how the client was registered.
         // For now, we only allow exactly one client registered with exactly one grant type.
         // So setting the client at AS build time also sets the flow for token requests.
+        let subject = match self.client.grant {
+            CoreGrantType::AuthorizationCode => {
+                self.subject.clone().expect("subject should be set")
+            }
+            CoreGrantType::ClientCredentials => self.client.id.to_string(),
+            _ => unreachable!(),
+        };
         let extra = ExtraClaims {
             client_id: self.client.id.clone(),
             jti: generate_code(),
         };
-        match self.client.grant {
-            CoreGrantType::AuthorizationCode => {
-                let subject = self.subject.clone().expect("subject should be set");
-                TokenClaims::new(
-                    self.issuer_url.clone(),
-                    self.audiences.clone(),
-                    Utc::now() + Duration::minutes(5),
-                    Utc::now(),
-                    StandardClaims::new(SubjectIdentifier::new(subject)),
-                    extra,
-                )
-                .set_authorized_party(Some(self.client.id.clone()))
-            }
-            CoreGrantType::ClientCredentials => TokenClaims::new(
-                self.issuer_url.clone(),
-                self.audiences.clone(),
-                Utc::now() + Duration::minutes(5),
-                Utc::now(),
-                StandardClaims::new(SubjectIdentifier::new(self.client.id.to_string())),
-                extra,
-            )
-            .set_authorized_party(Some(self.client.id.clone())),
-            _ => unreachable!(),
-        }
+        TokenClaims::new(
+            self.issuer_url.clone(),
+            self.audiences.clone(),
+            Utc::now() + Duration::minutes(5),
+            Utc::now(),
+            StandardClaims::new(SubjectIdentifier::new(subject)),
+            extra,
+        )
+        .set_authorized_party(Some(self.client.id.clone()))
     }
 
-    /// Sign token claims with the AS private key
-    pub fn sign_token(&self, claims: TokenClaims, access_token: Option<&AccessToken>) -> Token {
+    /// Valid id token claims: audience is the client, `at_hash` binds the access token
+    pub fn id_token_claims(&self, access_token: &str, nonce: Option<&str>) -> TokenClaims {
+        if self.client.grant == CoreGrantType::ClientCredentials {
+            panic!("cannot produce id token: client has only client credentials grant")
+        }
+        let at_hash = AccessTokenHash::from_token(
+            &AccessToken::new(access_token.to_string()),
+            &CoreJwsSigningAlgorithm::RsaSsaPkcs1V15Sha256,
+            &self.signing_key.as_verification_key(),
+        )
+        .expect("RS256 is a supported hash algorithm");
+        self.access_token_claims()
+            .set_audiences(vec![Audience::new(self.client.id.to_string())])
+            .set_nonce(nonce.map(|n| Nonce::new(n.to_string())))
+            .set_access_token_hash(Some(at_hash))
+    }
+
+    /// Sign claims with the AS private key
+    pub fn sign_token(&self, claims: TokenClaims) -> Token {
         Token::new(
             claims,
             self.signing_key.as_ref(),
             CoreJwsSigningAlgorithm::RsaSsaPkcs1V15Sha256,
-            access_token,
+            None,
             None,
         )
         .expect("signing with an in-memory key can't realistically fail")
     }
 
-    /// Encode as JWT String
-    pub fn encode_token(&self, claims: TokenClaims, access_token: Option<&AccessToken>) -> String {
-        self.sign_token(claims, access_token).to_string()
+    /// Sign claims with the AS private key into a JWT
+    pub fn sign(&self, claims: TokenClaims) -> String {
+        self.sign_token(claims).to_string()
     }
 
-    /// Generate a valid access_token for this AS
     pub fn access_token(&self) -> String {
-        self.encode_token(self.token_claims(), None)
+        self.sign(self.access_token_claims())
     }
 
-    /// Generate a valid id_token for this AS. Panics if used on client with missing grant.
-    pub fn id_token(
-        &self,
-        access_token: &AccessToken,
-        client_id: Option<ClientId>,
-        nonce: Option<Nonce>,
-    ) -> String {
-        if self.client.grant == CoreGrantType::ClientCredentials {
-            panic!("cannot produce id token: client has only client credentials grant")
-        }
-        let claims = self.token_claims().set_nonce(nonce);
-        let claims = if let Some(client_id) = client_id {
-            claims.set_audiences(vec![Audience::new(client_id.into())])
-        } else {
-            claims
-        };
-        self.encode_token(claims, Some(access_token))
+    pub fn id_token(&self, access_token: &str, nonce: Option<&str>) -> String {
+        self.sign(self.id_token_claims(access_token, nonce))
     }
 }
