@@ -149,6 +149,7 @@ impl AuthServerState {
                     StandardClaims::new(SubjectIdentifier::new(subject)),
                     EmptyAdditionalClaims {},
                 )
+                .set_authorized_party(Some(self.client.id.clone()))
             }
             CoreGrantType::ClientCredentials => CoreIdTokenClaims::new(
                 self.issuer_url.clone(),
@@ -157,7 +158,8 @@ impl AuthServerState {
                 Utc::now(),
                 StandardClaims::new(SubjectIdentifier::new(self.client.id.to_string())),
                 EmptyAdditionalClaims {},
-            ),
+            )
+            .set_authorized_party(Some(self.client.id.clone())),
             _ => unreachable!(),
         }
     }
