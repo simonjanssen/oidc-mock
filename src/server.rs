@@ -18,27 +18,14 @@ use openidconnect::{
     },
     url::Url,
 };
-use rand::Rng;
 use serde::Deserialize;
 use tracing::warn;
 
 use crate::{
     error::AuthServerError,
     state::{AuthGrant, AuthServerState},
+    utils::{form_decode, generate_code},
 };
-
-/// Generate a random 32-byte hex string
-pub(crate) fn generate_code() -> String {
-    let bytes: [u8; 32] = rand::thread_rng().r#gen();
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-/// Decode a single form-urlencoded component (`+` → space, `%XX` → byte)
-fn form_decode(s: &str) -> String {
-    openidconnect::url::form_urlencoded::parse(s.as_bytes())
-        .map(|(k, _)| k)
-        .collect()
-}
 
 /// OIDC discovery endpoint
 pub(crate) async fn oidc_discovery(

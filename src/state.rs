@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     error::AuthError,
     factory::{PATH_AUTHORIZE, PATH_JWKS, PATH_TOKEN},
-    server::generate_code,
+    utils::generate_code,
 };
 
 /// Non-standard OIDC claims added to every token
