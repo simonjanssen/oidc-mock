@@ -108,10 +108,7 @@ impl AuthServerBuilder {
     // }
 
     pub async fn build(self) -> Result<AuthServer, AuthConfigError> {
-        let listener = TcpListener::bind("127.0.0.1:0").await?;
-        let addr: SocketAddr = listener.local_addr()?;
-        let issuer_url =
-            Url::parse(&format!("http://{addr}")).expect("socket address is a valid url host");
+        // config checks first (fail fast)
         let client = self.client.ok_or(AuthConfigError::Missing(
             "client must be registered".to_string(),
         ))?;
@@ -121,15 +118,20 @@ impl AuthServerBuilder {
                 .ok_or(AuthConfigError::Missing("audience must be set".to_string()))?,
         );
 
-        if client.grant == CoreGrantType::AuthorizationCode && client.redirect_uri.is_none() {
+        if client.grant == CoreGrantType::AuthorizationCode && self.subject.is_none() {
             return Err(AuthConfigError::Missing(
-                "redirect uri must be set".to_string(),
+                "subject must be set for authorization code grant".to_string(),
             ));
         }
 
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let addr: SocketAddr = listener.local_addr()?;
+        let issuer_url =
+            Url::parse(&format!("http://{addr}")).expect("socket address is a valid url host");
+
         let state = AuthServerState::builder(issuer_url, audience, client)
             .subject(self.subject)
-            .build()?;
+            .build();
         let router = Router::new()
             .route(PATH_OPENID_CONFIG, get(oidc_discovery))
             .route(PATH_JWKS, get(jwks))
@@ -143,6 +145,7 @@ impl AuthServerBuilder {
             )
             .with_state(state.clone());
 
+        // spawn server
         tokio::spawn(async move {
             axum::serve(listener, router).await.unwrap();
         });

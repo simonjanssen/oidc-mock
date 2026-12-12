@@ -18,7 +18,6 @@ use rsa::{RsaPrivateKey, pkcs1::EncodeRsaPrivateKey};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AuthConfigError,
     factory::{PATH_AUTHORIZE, PATH_JWKS, PATH_TOKEN},
     utils::generate_code,
 };
@@ -85,24 +84,18 @@ impl AuthServerStateBuilder {
         Self { subject, ..self }
     }
 
-    pub fn build(self) -> Result<AuthServerState, AuthConfigError> {
-        let pem = generate_pem();
-        let signing_key = generate_signing_key(&pem);
-        let jwks = generate_jwks(generate_signing_key(&pem));
-
-        if self.client.grant == CoreGrantType::AuthorizationCode && self.subject.is_none() {
-            return Err(AuthConfigError::Missing(
-                "subject must be set for authorization code grant".to_string(),
-            ));
-        }
-
+    pub fn build(self) -> AuthServerState {
         let endpoint = |path| {
             self.issuer_url
                 .join(path)
                 .expect("constant path joins onto a valid base url")
         };
 
-        Ok(AuthServerState {
+        let pem = generate_pem();
+        let signing_key = generate_signing_key(&pem);
+        let jwks = generate_jwks(generate_signing_key(&pem));
+
+        AuthServerState {
             signing_key: Arc::new(signing_key),
             jwks,
             audiences: vec![self.audience],
@@ -113,7 +106,7 @@ impl AuthServerStateBuilder {
             subject: self.subject,
             client: self.client,
             grants: Arc::default(),
-        })
+        }
     }
 }
 
