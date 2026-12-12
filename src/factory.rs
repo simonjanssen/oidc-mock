@@ -3,7 +3,8 @@ use openidconnect::{
     url::Url,
 };
 use std::net::SocketAddr;
-use tokio::net::TcpListener;
+use tokio::{net::TcpListener, task::JoinHandle};
+use tracing::warn;
 
 use axum::{
     Router,
@@ -146,10 +147,12 @@ impl AuthServerBuilder {
             .with_state(state.clone());
 
         // spawn server
-        tokio::spawn(async move {
-            axum::serve(listener, router).await.unwrap();
+        let task = tokio::spawn(async move {
+            if let Err(err) = axum::serve(listener, router).await {
+                warn!("auth server stopped: {err}");
+            }
         });
-        Ok(AuthServer { state })
+        Ok(AuthServer { state, task })
     }
 }
 
@@ -161,6 +164,7 @@ impl Default for AuthServerBuilder {
 
 pub struct AuthServer {
     state: AuthServerState,
+    task: JoinHandle<()>,
 }
 
 impl AuthServer {
@@ -209,5 +213,11 @@ impl AuthServer {
         nonce: Option<Nonce>,
     ) -> String {
         self.state.id_token(access_token, client_id, nonce)
+    }
+}
+
+impl Drop for AuthServer {
+    fn drop(&mut self) {
+        self.task.abort();
     }
 }

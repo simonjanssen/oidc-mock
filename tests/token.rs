@@ -3,16 +3,9 @@ use openidconnect::core::CoreTokenResponse;
 use reqwest::Response;
 use serde_json::Value;
 
-/// AS with a single client_credentials client `id:secret`
-async fn server() -> AuthServer {
-    AuthServer::builder()
-        .audience("api")
-        .subject("user")
-        .register_client_credentials("id", "secret")
-        .build()
-        .await
-        .unwrap()
-}
+mod common;
+
+use common::server;
 
 /// POST a client_credentials token request
 async fn token_request(server: &AuthServer, credentials: Option<(&str, &str)>) -> Response {
