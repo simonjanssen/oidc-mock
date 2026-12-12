@@ -1,4 +1,3 @@
-use core::panic;
 use std::{
     collections::HashMap,
     sync::{Arc, RwLock},
@@ -82,11 +81,8 @@ impl AuthServerStateBuilder {
         }
     }
 
-    pub fn subject(self, value: String) -> Self {
-        Self {
-            subject: Some(value),
-            ..self
-        }
+    pub fn subject(self, subject: Option<String>) -> Self {
+        Self { subject, ..self }
     }
 
     pub fn build(self) -> Result<AuthServerState, AuthConfigError> {

@@ -127,14 +127,9 @@ impl AuthServerBuilder {
             ));
         }
 
-        let mut builder = AuthServerState::builder(issuer_url, audience, client);
-        builder = if let Some(subject) = self.subject {
-            builder.subject(subject)
-        } else {
-            builder
-        };
-
-        let state = builder.build()?;
+        let state = AuthServerState::builder(issuer_url, audience, client)
+            .subject(self.subject)
+            .build()?;
         let router = Router::new()
             .route(PATH_OPENID_CONFIG, get(oidc_discovery))
             .route(PATH_JWKS, get(jwks))
