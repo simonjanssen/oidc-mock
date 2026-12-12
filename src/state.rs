@@ -6,21 +6,38 @@ use std::{
 
 use chrono::{Duration, Utc};
 use openidconnect::{
-    AccessToken, Audience, AuthUrl, ClientId, ClientSecret, EmptyAdditionalClaims, IssuerUrl,
-    JsonWebKeyId, JsonWebKeySet, JsonWebKeySetUrl, Nonce, PrivateSigningKey, RedirectUrl,
-    StandardClaims, SubjectIdentifier, TokenUrl,
+    AccessToken, AdditionalClaims, Audience, AuthUrl, ClientId, ClientSecret, IdToken,
+    IdTokenClaims, IssuerUrl, JsonWebKeyId, JsonWebKeySet, JsonWebKeySetUrl, Nonce,
+    PrivateSigningKey, RedirectUrl, StandardClaims, SubjectIdentifier, TokenUrl,
     core::{
-        CoreGrantType, CoreIdToken, CoreIdTokenClaims, CoreJsonWebKey, CoreJsonWebKeySet,
-        CoreJwsSigningAlgorithm, CoreRsaPrivateSigningKey,
+        CoreGenderClaim, CoreGrantType, CoreJsonWebKey, CoreJsonWebKeySet,
+        CoreJweContentEncryptionAlgorithm, CoreJwsSigningAlgorithm, CoreRsaPrivateSigningKey,
     },
     url::Url,
 };
 use rsa::{RsaPrivateKey, pkcs1::EncodeRsaPrivateKey};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     error::AuthError,
     factory::{PATH_AUTHORIZE, PATH_JWKS, PATH_TOKEN},
 };
+
+/// Non-standard OIDC claims added to every token
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ExtraClaims {
+    /// RFC 9068 §2.2: required in JWT access tokens
+    pub client_id: ClientId,
+}
+impl AdditionalClaims for ExtraClaims {}
+
+pub type TokenClaims = IdTokenClaims<ExtraClaims, CoreGenderClaim>;
+pub(crate) type Token = IdToken<
+    ExtraClaims,
+    CoreGenderClaim,
+    CoreJweContentEncryptionAlgorithm,
+    CoreJwsSigningAlgorithm,
+>;
 
 // --- Helpers ---
 
@@ -134,30 +151,33 @@ impl AuthServerState {
     }
 
     /// Generate valid token claims for this AS x client combination
-    pub fn token_claims(&self) -> CoreIdTokenClaims {
+    pub fn token_claims(&self) -> TokenClaims {
         // Technically, the claims depend on which flow is running, not on how the client was registered.
         // For now, we only allow exactly one client registered with exactly one grant type.
         // So setting the client at AS build time also sets the flow for token requests.
+        let extra = ExtraClaims {
+            client_id: self.client.id.clone(),
+        };
         match self.client.grant {
             CoreGrantType::AuthorizationCode => {
                 let subject = self.subject.clone().expect("subject should be set");
-                CoreIdTokenClaims::new(
+                TokenClaims::new(
                     self.issuer_url.clone(),
                     self.audiences.clone(),
                     Utc::now() + Duration::minutes(5),
                     Utc::now(),
                     StandardClaims::new(SubjectIdentifier::new(subject)),
-                    EmptyAdditionalClaims {},
+                    extra,
                 )
                 .set_authorized_party(Some(self.client.id.clone()))
             }
-            CoreGrantType::ClientCredentials => CoreIdTokenClaims::new(
+            CoreGrantType::ClientCredentials => TokenClaims::new(
                 self.issuer_url.clone(),
                 self.audiences.clone(),
                 Utc::now() + Duration::minutes(5),
                 Utc::now(),
                 StandardClaims::new(SubjectIdentifier::new(self.client.id.to_string())),
-                EmptyAdditionalClaims {},
+                extra,
             )
             .set_authorized_party(Some(self.client.id.clone())),
             _ => unreachable!(),
@@ -167,10 +187,10 @@ impl AuthServerState {
     /// Sign token claims with the AS private key
     pub fn sign_token(
         &self,
-        claims: CoreIdTokenClaims,
+        claims: TokenClaims,
         access_token: Option<&AccessToken>,
-    ) -> Result<CoreIdToken, AuthError> {
-        let id_token = CoreIdToken::new(
+    ) -> Result<Token, AuthError> {
+        let id_token = Token::new(
             claims,
             self.signing_key.as_ref(),
             CoreJwsSigningAlgorithm::RsaSsaPkcs1V15Sha256,
@@ -184,7 +204,7 @@ impl AuthServerState {
     /// Encode as JWT String
     pub fn encode_token(
         &self,
-        claims: CoreIdTokenClaims,
+        claims: TokenClaims,
         access_token: Option<&AccessToken>,
     ) -> Result<String, AuthError> {
         Ok(self.sign_token(claims, access_token)?.to_string())

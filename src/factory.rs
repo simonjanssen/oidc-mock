@@ -1,7 +1,6 @@
 use anyhow::{Error, anyhow};
 use openidconnect::{
-    AccessToken, Audience, ClientId, ClientSecret, Nonce, RedirectUrl,
-    core::{CoreGrantType, CoreIdTokenClaims},
+    AccessToken, Audience, ClientId, ClientSecret, Nonce, RedirectUrl, core::CoreGrantType,
     url::Url,
 };
 use std::net::SocketAddr;
@@ -18,7 +17,7 @@ use axum::{
 use crate::{
     error::AuthError,
     server::{authorize, jwks, oidc_discovery, token},
-    state::{AuthClient, AuthServerState},
+    state::{AuthClient, AuthServerState, TokenClaims},
 };
 
 pub(crate) const PATH_OPENID_CONFIG: &str = "/.well-known/openid-configuration";
@@ -156,19 +155,19 @@ impl AuthServer {
     }
 
     /// Generate valid token claims for this AS
-    pub fn token_claims(&self) -> CoreIdTokenClaims {
+    pub fn token_claims(&self) -> TokenClaims {
         self.state.token_claims()
     }
 
     /// Encode as access_token
-    pub fn encode_as_access_token(&self, claims: CoreIdTokenClaims) -> Result<String, AuthError> {
+    pub fn encode_as_access_token(&self, claims: TokenClaims) -> Result<String, AuthError> {
         self.state.encode_token(claims, None)
     }
 
     /// Encode as id_token
     pub fn encode_as_id_token(
         &self,
-        claims: CoreIdTokenClaims,
+        claims: TokenClaims,
         access_token: Option<&AccessToken>,
     ) -> Result<String, AuthError> {
         self.state.encode_token(claims, access_token)

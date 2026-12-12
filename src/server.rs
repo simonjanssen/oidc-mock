@@ -9,12 +9,12 @@ use axum_extra::{
 };
 use openidconnect::{
     AccessToken, Audience, ClientId, ClientSecret, EmptyAdditionalProviderMetadata,
-    EmptyExtraTokenFields, JsonWebKeySet, Nonce, PkceCodeChallenge, PkceCodeChallengeMethod,
-    PkceCodeVerifier, RedirectUrl, ResponseTypes, Scope, StandardTokenResponse,
+    EmptyExtraTokenFields, IdTokenFields, JsonWebKeySet, Nonce, PkceCodeChallenge,
+    PkceCodeChallengeMethod, PkceCodeVerifier, RedirectUrl, ResponseTypes, Scope,
+    StandardTokenResponse,
     core::{
-        CoreGrantType, CoreIdTokenFields, CoreJsonWebKey, CoreJwsSigningAlgorithm,
-        CoreProviderMetadata, CoreResponseType, CoreSubjectIdentifierType, CoreTokenResponse,
-        CoreTokenType,
+        CoreGrantType, CoreJsonWebKey, CoreJwsSigningAlgorithm, CoreProviderMetadata,
+        CoreResponseType, CoreSubjectIdentifierType, CoreTokenType,
     },
     url::Url,
 };
@@ -290,10 +290,10 @@ pub(crate) async fn token(
                 }
             };
 
-            Ok(Json(CoreTokenResponse::new(
+            Ok(Json(StandardTokenResponse::<_, CoreTokenType>::new(
                 access_token,
                 CoreTokenType::Bearer,
-                CoreIdTokenFields::new(Some(id_token), EmptyExtraTokenFields {}),
+                IdTokenFields::new(Some(id_token), EmptyExtraTokenFields {}),
             ))
             .into_response())
         }
