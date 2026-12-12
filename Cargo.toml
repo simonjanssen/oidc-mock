@@ -9,6 +9,7 @@ repository = "https://github.com/simonjanssen/oidc-mock"
 readme = "README.md"
 keywords = ["oidc", "oauth2", "mock", "testing", "openid"]
 categories = ["development-tools::testing", "authentication"]
+include = ["src/", "examples/", "tests/", "README.md", "CHANGELOG.md", "LICENSE-*"]
 
 [dependencies]
 axum = { version = "0.8.9", features = ["form", "tokio"] }
