@@ -1,7 +1,9 @@
 use anyhow::Error;
 use axum::{
+    Json,
     extract::FromRequestParts,
     http::{StatusCode, request::Parts},
+    routing::get,
 };
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, jwk::JwkSet};
 use openidconnect::{IssuerUrl, core::CoreProviderMetadata, reqwest};
@@ -9,6 +11,20 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::common::config::TEST_AUDIENCE;
+
+/// This could be your server implementation
+pub async fn simple_axum_app(issuer_url: Url) -> axum::Router {
+    // Protected server route
+    async fn me(principal: AuthenticatedPrincipal) -> Json<AuthenticatedPrincipal> {
+        Json(principal)
+    }
+
+    let state = AppState { issuer_url };
+
+    axum::Router::new()
+        .route("/user/me", get(me))
+        .with_state(state)
+}
 
 /// This could be your server state
 #[derive(Clone)]

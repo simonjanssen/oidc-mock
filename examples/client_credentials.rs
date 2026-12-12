@@ -5,9 +5,9 @@ use oidc_mock::AuthServer;
 /// that supports the client credentials grant.
 #[tokio::main]
 async fn main() -> Result<(), Error> {
-    let client_id = "client-id".to_string();
-    let client_secret = "client-secret".to_string();
-    let audience = "api-abc".to_string();
+    let client_id = "client-id";
+    let client_secret = "client-secret";
+    let audience = "api-abc";
 
     let auth_server = AuthServer::builder()
         .register_client_credentials(client_id, client_secret)
@@ -16,7 +16,7 @@ async fn main() -> Result<(), Error> {
         .await?;
 
     // client / machine token
-    let _access_token = auth_server.access_token()?;
+    let _access_token = auth_server.access_token();
 
     Ok(())
 }

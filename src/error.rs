@@ -87,18 +87,36 @@ impl IntoResponse for AuthServerError {
     }
 }
 
-/// Any error raised by the AS in its capacity as type called inline
+/// Any error raised while building the AS
 #[derive(Debug)]
-pub enum AuthError {
-    Any(String),
+#[non_exhaustive]
+pub enum AuthConfigError {
+    /// A required builder setting is missing
+    Missing(String),
+    /// Binding the local listener failed
+    Io(std::io::Error),
 }
 
-impl std::fmt::Display for AuthError {
+impl std::fmt::Display for AuthConfigError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Any(msg) => write!(f, "{msg}"),
+            Self::Missing(msg) => write!(f, "{msg}"),
+            Self::Io(_) => write!(f, "failed to bind AS listener"),
         }
     }
 }
 
-impl std::error::Error for AuthError {}
+impl From<std::io::Error> for AuthConfigError {
+    fn from(value: std::io::Error) -> Self {
+        Self::Io(value)
+    }
+}
+
+impl std::error::Error for AuthConfigError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Missing(_) => None,
+            Self::Io(err) => Some(err),
+        }
+    }
+}

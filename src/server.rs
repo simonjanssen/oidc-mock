@@ -9,36 +9,23 @@ use axum_extra::{
 };
 use openidconnect::{
     AccessToken, Audience, ClientId, ClientSecret, EmptyAdditionalProviderMetadata,
-    EmptyExtraTokenFields, JsonWebKeySet, Nonce, PkceCodeChallenge, PkceCodeChallengeMethod,
-    PkceCodeVerifier, RedirectUrl, ResponseTypes, Scope, StandardTokenResponse,
+    EmptyExtraTokenFields, IdTokenFields, JsonWebKeySet, Nonce, PkceCodeChallenge,
+    PkceCodeChallengeMethod, PkceCodeVerifier, RedirectUrl, ResponseTypes, Scope,
+    StandardTokenResponse,
     core::{
-        CoreGrantType, CoreIdTokenFields, CoreJsonWebKey, CoreJwsSigningAlgorithm,
-        CoreProviderMetadata, CoreResponseType, CoreSubjectIdentifierType, CoreTokenResponse,
-        CoreTokenType,
+        CoreGrantType, CoreJsonWebKey, CoreJwsSigningAlgorithm, CoreProviderMetadata,
+        CoreResponseType, CoreSubjectIdentifierType, CoreTokenType,
     },
     url::Url,
 };
-use rand::Rng;
 use serde::Deserialize;
 use tracing::warn;
 
 use crate::{
     error::AuthServerError,
     state::{AuthGrant, AuthServerState},
+    utils::{form_decode, generate_code},
 };
-
-/// Generate code
-fn generate_code() -> String {
-    let bytes: [u8; 32] = rand::thread_rng().r#gen();
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-/// Decode a single form-urlencoded component (`+` → space, `%XX` → byte)
-fn form_decode(s: &str) -> String {
-    openidconnect::url::form_urlencoded::parse(s.as_bytes())
-        .map(|(k, _)| k)
-        .collect()
-}
 
 /// OIDC discovery endpoint
 pub(crate) async fn oidc_discovery(
@@ -206,13 +193,7 @@ pub(crate) async fn token(
         // Client Credentials Grant (Machine-to-Machine)
         // https://datatracker.ietf.org/doc/html/rfc6749#section-4.4
         CoreGrantType::ClientCredentials => {
-            let access_token = match state.access_token() {
-                Ok(token) => AccessToken::new(token),
-                Err(err) => {
-                    warn!("failed to generate access token: {}", err);
-                    return Err(AuthServerError::Internal);
-                }
-            };
+            let access_token = AccessToken::new(state.access_token());
             // plain OAuth2 response: no id_token field at all (CoreTokenResponse would emit `"id_token": null`)
             Ok(Json(StandardTokenResponse::<_, CoreTokenType>::new(
                 access_token,
@@ -269,31 +250,14 @@ pub(crate) async fn token(
                 return Err(AuthServerError::InvalidGrant);
             }
 
-            let access_token = match state.access_token() {
-                Ok(token) => AccessToken::new(token),
-                Err(err) => {
-                    warn!("failed to generate access token: {}", err);
-                    return Err(AuthServerError::Internal);
-                }
-            };
+            let access_token = state.access_token();
+            let id_token =
+                state.sign_token(state.id_token_claims(&access_token, Some(grant.nonce.secret())));
 
-            let id_token_claims = state
-                .token_claims()
-                .set_nonce(Some(grant.nonce))
-                // the grant's client id is the audience for id-tokens
-                .set_audiences(vec![Audience::new(grant.client_id.into())]);
-            let id_token = match state.sign_token(id_token_claims, Some(&access_token)) {
-                Ok(token) => token,
-                Err(err) => {
-                    warn!("failed to generate id token: {}", err);
-                    return Err(AuthServerError::Internal);
-                }
-            };
-
-            Ok(Json(CoreTokenResponse::new(
-                access_token,
+            Ok(Json(StandardTokenResponse::<_, CoreTokenType>::new(
+                AccessToken::new(access_token),
                 CoreTokenType::Bearer,
-                CoreIdTokenFields::new(Some(id_token), EmptyExtraTokenFields {}),
+                IdTokenFields::new(Some(id_token), EmptyExtraTokenFields {}),
             ))
             .into_response())
         }
