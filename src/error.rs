@@ -91,7 +91,9 @@ impl IntoResponse for AuthServerError {
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum AuthConfigError {
+    /// A required builder setting is missing
     Missing(String),
+    /// Binding the local listener failed
     Io(std::io::Error),
 }
 

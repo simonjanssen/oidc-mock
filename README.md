@@ -14,12 +14,12 @@ use url::Url;
 
 // In your tests, use #[tokio::test] instead
 #[tokio::main]
-async fn protected_route_accepts_valid_token() -> anyhow::Result<()> {
+async fn main() -> anyhow::Result<()> {
     // 1. Start the mock AS (binds to a random local port)
     let auth_server = AuthServer::builder()
         .register_authorization_code(
-            "client-id", 
-            "client-secret",  
+            "client-id",
+            "client-secret",
             Url::parse("http://localhost:8000/callback")?,
         )
         .audience("api-abc")
@@ -39,9 +39,8 @@ async fn protected_route_accepts_valid_token() -> anyhow::Result<()> {
 }
 ```
 
-Check the [examples](./examples/) for more builder patterns & end-to-end test flows.
-
+Check the [examples](https://github.com/simonjanssen/oidc-mock/tree/main/examples) for more builder patterns & end-to-end test flows.
 
 ## License
 
-Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option.
+Licensed under either of [Apache License, Version 2.0](https://github.com/simonjanssen/oidc-mock/blob/main/LICENSE-APACHE) or [MIT license](https://github.com/simonjanssen/oidc-mock/blob/main/LICENSE-MIT) at your option.

@@ -32,6 +32,8 @@ pub struct ExtraClaims {
 }
 impl AdditionalClaims for ExtraClaims {}
 
+/// Claims of access and id tokens, see [`AuthServer::access_token_claims`](crate::AuthServer::access_token_claims)
+/// and [`AuthServer::id_token_claims`](crate::AuthServer::id_token_claims).
 pub type TokenClaims = IdTokenClaims<ExtraClaims, CoreGenderClaim>;
 pub(crate) type Token = IdToken<
     ExtraClaims,

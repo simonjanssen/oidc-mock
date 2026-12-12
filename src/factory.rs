@@ -22,6 +22,7 @@ pub(crate) const PATH_JWKS: &str = "/jwks";
 pub(crate) const PATH_TOKEN: &str = "/token";
 pub(crate) const PATH_AUTHORIZE: &str = "/authorize";
 
+/// Configures an [`AuthServer`], created via [`AuthServer::builder`].
 #[must_use]
 #[derive(Debug)]
 pub struct AuthServerBuilder {
@@ -31,7 +32,7 @@ pub struct AuthServerBuilder {
 }
 
 impl AuthServerBuilder {
-    /// Build a new Authorization Server (AS).
+    /// Create an empty builder, same as [`AuthServer::builder`].
     pub fn new() -> Self {
         Self {
             audience: None,
@@ -66,7 +67,9 @@ impl AuthServerBuilder {
         }
     }
 
-    /// Register a new client with the AS that performs authorization on behalf of a user
+    /// Register a client using the authorization code grant (acts on behalf of a user, requires [`subject`](Self::subject)).
+    ///
+    /// Only one client is supported; the last `register_*` call wins.
     pub fn register_authorization_code(
         self,
         id: impl Into<String>,
@@ -82,7 +85,9 @@ impl AuthServerBuilder {
         self.register_client(client)
     }
 
-    /// Register a new client the AS that authenticates itself and acts on its own behalf (machine-to-machine)
+    /// Register a client using the client credentials grant (machine-to-machine, `sub` is the client id).
+    ///
+    /// Only one client is supported; the last `register_*` call wins.
     pub fn register_client_credentials(
         self,
         id: impl Into<String>,
@@ -97,6 +102,12 @@ impl AuthServerBuilder {
         self.register_client(client)
     }
 
+    /// Start the AS on a random local port.
+    ///
+    /// # Errors
+    ///
+    /// [`AuthConfigError::Missing`] if no client or audience is set, or no subject for the
+    /// authorization code grant; [`AuthConfigError::Io`] if the port can't be bound.
     pub async fn build(self) -> Result<AuthServer, AuthConfigError> {
         // config checks first (fail fast)
         let client = self.client.ok_or(AuthConfigError::Missing(
@@ -160,6 +171,7 @@ pub struct AuthServer {
 }
 
 impl AuthServer {
+    /// Configure a new AS.
     pub fn builder() -> AuthServerBuilder {
         AuthServerBuilder::new()
     }

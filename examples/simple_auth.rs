@@ -1,9 +1,7 @@
 use anyhow::Error;
 use axum::{
-    Json,
     body::Body,
     http::{Request, StatusCode},
-    routing::get,
 };
 use http_body_util::BodyExt;
 use oidc_mock::AuthServer;
@@ -13,25 +11,11 @@ use url::Url;
 
 mod common;
 
-use common::app::{AppState, AuthenticatedPrincipal};
+use common::app::simple_axum_app;
 
 use crate::common::config::{
     TEST_AUDIENCE, TEST_CLIENT_ID, TEST_CLIENT_SECRET, TEST_REDIRECT_URL, TEST_USER,
 };
-
-/// This could be your server implementation
-async fn simple_axum_app(issuer_url: Url) -> axum::Router {
-    // Protected server route
-    async fn me(principal: AuthenticatedPrincipal) -> Json<AuthenticatedPrincipal> {
-        Json(principal)
-    }
-
-    let state = AppState { issuer_url };
-
-    axum::Router::new()
-        .route("/user/me", get(me))
-        .with_state(state)
-}
 
 /// This could be your cargo test
 #[tokio::main]

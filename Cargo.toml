@@ -34,6 +34,7 @@ tokio = { version = "1.54.2", features = ["rt-multi-thread", "time"] }
 tower = { version = "0.5.3", features = ["util"] }
 url = "2.5.9"
 
+# RSA key generation is very slow unoptimized
 [profile.dev.package.rsa]
 opt-level = 3
 [profile.dev.package.num-bigint-dig]
