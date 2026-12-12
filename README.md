@@ -1,8 +1,10 @@
 # oidc-mock
 
-> Mock an upstream authorization server to `cargo test` your application's OIDC / OAuth 2.0 flows.
+This crate mocks an upstream authorization server so you can `cargo test` your application's OIDC / OAuth 2.0 flows and token validation.
 
-In the [OAuth 2.0 authorization framework](https://www.rfc-editor.org/rfc/rfc6749), this crate (added as a dev-dependency) acts as the **authorization server** (AS, also known as identity provider, IdP, or OpenID Provider, OP). The code under test acts as the **client** (OIDC: relying party) and/or **resource server** (a "backend" or "API").
+In the [OAuth 2.0 authorization framework](https://www.rfc-editor.org/rfc/rfc6749), this crate (added as a dev-dependency) acts as the **authorization server** (AS, also known as identity provider, IdP).
+
+The code under test acts as the **client** (OIDC: relying party) and/or **resource server** (a "backend" or "API").
 
 This is _not_ a full-fledged authorization server to run standalone; it is meant to be embedded in your tests.
 
