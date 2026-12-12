@@ -89,6 +89,7 @@ impl IntoResponse for AuthServerError {
 
 /// Any error raised while building the AS
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum AuthConfigError {
     Missing(String),
     Parse(openidconnect::url::ParseError),
