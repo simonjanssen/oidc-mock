@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     error::AuthError,
     factory::{PATH_AUTHORIZE, PATH_JWKS, PATH_TOKEN},
+    server::generate_code,
 };
 
 /// Non-standard OIDC claims added to every token
@@ -28,6 +29,8 @@ use crate::{
 pub struct ExtraClaims {
     /// RFC 9068 §2.2: required in JWT access tokens
     pub client_id: ClientId,
+    /// RFC 7519 §4.1.7: unique token id, required by RFC 9068 §2.2
+    pub jti: String,
 }
 impl AdditionalClaims for ExtraClaims {}
 
@@ -157,6 +160,7 @@ impl AuthServerState {
         // So setting the client at AS build time also sets the flow for token requests.
         let extra = ExtraClaims {
             client_id: self.client.id.clone(),
+            jti: generate_code(),
         };
         match self.client.grant {
             CoreGrantType::AuthorizationCode => {

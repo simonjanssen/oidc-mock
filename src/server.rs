@@ -27,8 +27,8 @@ use crate::{
     state::{AuthGrant, AuthServerState},
 };
 
-/// Generate code
-fn generate_code() -> String {
+/// Generate a random 32-byte hex string
+pub(crate) fn generate_code() -> String {
     let bytes: [u8; 32] = rand::thread_rng().r#gen();
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }

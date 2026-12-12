@@ -45,10 +45,11 @@ async fn client_credentials_success() {
         body.get("id_token").is_none(),
         "unexpected id_token: {body}"
     );
-    // RFC 9068 §2.2: access token carries client_id
+    // RFC 9068 §2.2: access token carries client_id and jti
     let jwt = body["access_token"].as_str().unwrap();
     let claims: Value = jsonwebtoken::dangerous::insecure_decode_claims(jwt).unwrap();
     assert_eq!(claims["client_id"], "id", "{claims}");
+    assert_eq!(claims["jti"].as_str().map(str::len), Some(64), "{claims}");
     // openidconnect clients must still be able to parse it
     serde_json::from_value::<CoreTokenResponse>(body).unwrap();
 }
