@@ -199,6 +199,10 @@ impl AuthServer {
     }
 
     /// Generate a valid id_token for this AS
+    ///
+    /// # Panics
+    ///
+    /// If the registered client uses the client credentials grant (no end-user, so no id_token).
     pub fn id_token(
         &self,
         access_token: &AccessToken,
