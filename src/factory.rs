@@ -1,4 +1,3 @@
-use anyhow::{Error, anyhow};
 use openidconnect::{
     AccessToken, Audience, ClientId, ClientSecret, Nonce, RedirectUrl, core::CoreGrantType,
     url::Url,
@@ -15,7 +14,7 @@ use axum::{
 };
 
 use crate::{
-    error::AuthError,
+    AuthConfigError,
     server::{authorize, jwks, oidc_discovery, token},
     state::{AuthClient, AuthServerState, TokenClaims},
 };
@@ -99,16 +98,23 @@ impl AuthServerBuilder {
     //     todo!("let the mock return invalid id tokens: wrong iss, aud, bad signature, missing")
     // }
 
-    pub async fn build(self) -> Result<AuthServer, Error> {
+    pub async fn build(self) -> Result<AuthServer, AuthConfigError> {
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let addr: SocketAddr = listener.local_addr()?;
         let issuer_url = Url::parse(&format!("http://{addr}"))?;
-        let client = self.client.ok_or(anyhow!("a client must be registered"))?;
+        let client = self.client.ok_or(AuthConfigError::Missing(
+            "client must be registered".to_string(),
+        ))?;
 
-        let audience = Audience::new(self.audience.ok_or(anyhow!("audience must be set"))?);
+        let audience = Audience::new(
+            self.audience
+                .ok_or(AuthConfigError::Missing("audience must be set".to_string()))?,
+        );
 
         if client.grant == CoreGrantType::AuthorizationCode && client.redirect_uri.is_none() {
-            return Err(anyhow!("redirect uri must be set"));
+            return Err(AuthConfigError::Missing(
+                "redirect uri must be set".to_string(),
+            ));
         }
 
         let mut builder = AuthServerState::builder(issuer_url, audience, client);
@@ -165,7 +171,7 @@ impl AuthServer {
     }
 
     /// Encode as access_token
-    pub fn encode_as_access_token(&self, claims: TokenClaims) -> Result<String, AuthError> {
+    pub fn encode_as_access_token(&self, claims: TokenClaims) -> String {
         self.state.encode_token(claims, None)
     }
 
@@ -174,12 +180,12 @@ impl AuthServer {
         &self,
         claims: TokenClaims,
         access_token: Option<&AccessToken>,
-    ) -> Result<String, AuthError> {
+    ) -> String {
         self.state.encode_token(claims, access_token)
     }
 
     /// Generate a valid access_token for this AS
-    pub fn access_token(&self) -> Result<String, AuthError> {
+    pub fn access_token(&self) -> String {
         self.state.access_token()
     }
 
@@ -189,7 +195,7 @@ impl AuthServer {
         access_token: &AccessToken,
         client_id: Option<ClientId>,
         nonce: Option<Nonce>,
-    ) -> Result<String, AuthError> {
+    ) -> String {
         self.state.id_token(access_token, client_id, nonce)
     }
 }

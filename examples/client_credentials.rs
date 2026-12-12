@@ -16,7 +16,7 @@ async fn main() -> Result<(), Error> {
         .await?;
 
     // client / machine token
-    let _access_token = auth_server.access_token()?;
+    let _access_token = auth_server.access_token();
 
     Ok(())
 }

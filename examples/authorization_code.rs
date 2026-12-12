@@ -20,7 +20,7 @@ async fn main() -> Result<(), Error> {
         .await?;
 
     // delegated user123 access token
-    let _access_token = auth_server.access_token()?;
+    let _access_token = auth_server.access_token();
 
     Ok(())
 }

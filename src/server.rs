@@ -193,13 +193,7 @@ pub(crate) async fn token(
         // Client Credentials Grant (Machine-to-Machine)
         // https://datatracker.ietf.org/doc/html/rfc6749#section-4.4
         CoreGrantType::ClientCredentials => {
-            let access_token = match state.access_token() {
-                Ok(token) => AccessToken::new(token),
-                Err(err) => {
-                    warn!("failed to generate access token: {}", err);
-                    return Err(AuthServerError::Internal);
-                }
-            };
+            let access_token = AccessToken::new(state.access_token());
             // plain OAuth2 response: no id_token field at all (CoreTokenResponse would emit `"id_token": null`)
             Ok(Json(StandardTokenResponse::<_, CoreTokenType>::new(
                 access_token,
@@ -256,26 +250,14 @@ pub(crate) async fn token(
                 return Err(AuthServerError::InvalidGrant);
             }
 
-            let access_token = match state.access_token() {
-                Ok(token) => AccessToken::new(token),
-                Err(err) => {
-                    warn!("failed to generate access token: {}", err);
-                    return Err(AuthServerError::Internal);
-                }
-            };
+            let access_token = AccessToken::new(state.access_token());
 
             let id_token_claims = state
                 .token_claims()
                 .set_nonce(Some(grant.nonce))
                 // the grant's client id is the audience for id-tokens
                 .set_audiences(vec![Audience::new(grant.client_id.into())]);
-            let id_token = match state.sign_token(id_token_claims, Some(&access_token)) {
-                Ok(token) => token,
-                Err(err) => {
-                    warn!("failed to generate id token: {}", err);
-                    return Err(AuthServerError::Internal);
-                }
-            };
+            let id_token = state.sign_token(id_token_claims, Some(&access_token));
 
             Ok(Json(StandardTokenResponse::<_, CoreTokenType>::new(
                 access_token,

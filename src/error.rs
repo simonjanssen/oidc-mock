@@ -87,18 +87,34 @@ impl IntoResponse for AuthServerError {
     }
 }
 
-/// Any error raised by the AS in its capacity as type called inline
+/// Any error raised while building the AS
 #[derive(Debug)]
-pub enum AuthError {
-    Any(String),
+pub enum AuthConfigError {
+    Missing(String),
+    Parse(openidconnect::url::ParseError),
+    Io(std::io::Error),
 }
 
-impl std::fmt::Display for AuthError {
+impl std::fmt::Display for AuthConfigError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Any(msg) => write!(f, "{msg}"),
+            Self::Missing(msg) => write!(f, "{msg}"),
+            Self::Parse(msg) => write!(f, "{msg}"),
+            Self::Io(err) => write!(f, "{err}"),
         }
     }
 }
 
-impl std::error::Error for AuthError {}
+impl From<openidconnect::url::ParseError> for AuthConfigError {
+    fn from(value: openidconnect::url::ParseError) -> Self {
+        Self::Parse(value)
+    }
+}
+
+impl From<std::io::Error> for AuthConfigError {
+    fn from(value: std::io::Error) -> Self {
+        Self::Io(value)
+    }
+}
+
+impl std::error::Error for AuthConfigError {}

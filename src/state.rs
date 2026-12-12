@@ -1,4 +1,4 @@
-use anyhow::{Error, anyhow};
+use core::panic;
 use std::{
     collections::HashMap,
     sync::{Arc, RwLock},
@@ -19,7 +19,7 @@ use rsa::{RsaPrivateKey, pkcs1::EncodeRsaPrivateKey};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    error::AuthError,
+    AuthConfigError,
     factory::{PATH_AUTHORIZE, PATH_JWKS, PATH_TOKEN},
     utils::generate_code,
 };
@@ -89,13 +89,15 @@ impl AuthServerStateBuilder {
         }
     }
 
-    pub fn build(self) -> Result<AuthServerState, Error> {
+    pub fn build(self) -> Result<AuthServerState, AuthConfigError> {
         let pem = generate_pem();
         let signing_key = generate_signing_key(&pem);
         let jwks = generate_jwks(generate_signing_key(&pem));
 
         if self.client.grant == CoreGrantType::AuthorizationCode && self.subject.is_none() {
-            return Err(anyhow!("subject must be set for authorization code grant"));
+            return Err(AuthConfigError::Missing(
+                "subject must be set for authorization code grant".to_string(),
+            ));
         }
 
         Ok(AuthServerState {
@@ -189,47 +191,36 @@ impl AuthServerState {
     }
 
     /// Sign token claims with the AS private key
-    pub fn sign_token(
-        &self,
-        claims: TokenClaims,
-        access_token: Option<&AccessToken>,
-    ) -> Result<Token, AuthError> {
-        let id_token = Token::new(
+    pub fn sign_token(&self, claims: TokenClaims, access_token: Option<&AccessToken>) -> Token {
+        Token::new(
             claims,
             self.signing_key.as_ref(),
             CoreJwsSigningAlgorithm::RsaSsaPkcs1V15Sha256,
             access_token,
             None,
         )
-        .map_err(|err| AuthError::Any(err.to_string()))?;
-        Ok(id_token)
+        .expect("signing with an in-memory key can't realistically fail")
     }
 
     /// Encode as JWT String
-    pub fn encode_token(
-        &self,
-        claims: TokenClaims,
-        access_token: Option<&AccessToken>,
-    ) -> Result<String, AuthError> {
-        Ok(self.sign_token(claims, access_token)?.to_string())
+    pub fn encode_token(&self, claims: TokenClaims, access_token: Option<&AccessToken>) -> String {
+        self.sign_token(claims, access_token).to_string()
     }
 
     /// Generate a valid access_token for this AS
-    pub fn access_token(&self) -> Result<String, AuthError> {
+    pub fn access_token(&self) -> String {
         self.encode_token(self.token_claims(), None)
     }
 
-    /// Generate a valid id_token for this AS
+    /// Generate a valid id_token for this AS. Panics if used on client with missing grant.
     pub fn id_token(
         &self,
         access_token: &AccessToken,
         client_id: Option<ClientId>,
         nonce: Option<Nonce>,
-    ) -> Result<String, AuthError> {
+    ) -> String {
         if self.client.grant == CoreGrantType::ClientCredentials {
-            return Err(AuthError::Any(
-                "cannot produce id token: client has only client credentials grant".to_string(),
-            ));
+            panic!("cannot produce id token: client has only client credentials grant")
         }
         let claims = self.token_claims().set_nonce(nonce);
         let claims = if let Some(client_id) = client_id {
