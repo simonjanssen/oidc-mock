@@ -26,6 +26,7 @@ pub(crate) const PATH_TOKEN: &str = "/token";
 pub(crate) const PATH_AUTHORIZE: &str = "/authorize";
 
 #[must_use]
+#[derive(Debug)]
 pub struct AuthServerBuilder {
     audience: Option<String>,
     subject: Option<String>,
@@ -207,6 +208,14 @@ impl AuthServer {
         nonce: Option<Nonce>,
     ) -> String {
         self.state.id_token(access_token, client_id, nonce)
+    }
+}
+
+impl std::fmt::Debug for AuthServer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AuthServer")
+            .field("base_url", &self.base_url().as_str())
+            .finish_non_exhaustive()
     }
 }
 

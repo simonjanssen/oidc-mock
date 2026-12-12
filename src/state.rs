@@ -111,7 +111,7 @@ impl AuthServerStateBuilder {
 }
 
 /// todo: exists there an openidconenct/oauth2 type we can re-use?
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub(crate) struct AuthClient {
     pub id: ClientId,
     pub secret: ClientSecret,
