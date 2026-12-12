@@ -92,7 +92,6 @@ impl IntoResponse for AuthServerError {
 #[non_exhaustive]
 pub enum AuthConfigError {
     Missing(String),
-    Parse(openidconnect::url::ParseError),
     Io(std::io::Error),
 }
 
@@ -100,15 +99,8 @@ impl std::fmt::Display for AuthConfigError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Missing(msg) => write!(f, "{msg}"),
-            Self::Parse(msg) => write!(f, "{msg}"),
-            Self::Io(err) => write!(f, "{err}"),
+            Self::Io(_) => write!(f, "failed to bind AS listener"),
         }
-    }
-}
-
-impl From<openidconnect::url::ParseError> for AuthConfigError {
-    fn from(value: openidconnect::url::ParseError) -> Self {
-        Self::Parse(value)
     }
 }
 
@@ -118,4 +110,11 @@ impl From<std::io::Error> for AuthConfigError {
     }
 }
 
-impl std::error::Error for AuthConfigError {}
+impl std::error::Error for AuthConfigError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Missing(_) => None,
+            Self::Io(err) => Some(err),
+        }
+    }
+}

@@ -100,13 +100,19 @@ impl AuthServerStateBuilder {
             ));
         }
 
+        let endpoint = |path| {
+            self.issuer_url
+                .join(path)
+                .expect("constant path joins onto a valid base url")
+        };
+
         Ok(AuthServerState {
             signing_key: Arc::new(signing_key),
             jwks,
             audiences: vec![self.audience],
-            auth_url: AuthUrl::from_url(self.issuer_url.join(PATH_AUTHORIZE)?),
-            jwks_url: JsonWebKeySetUrl::from_url(self.issuer_url.join(PATH_JWKS)?),
-            token_url: TokenUrl::from_url(self.issuer_url.join(PATH_TOKEN)?),
+            auth_url: AuthUrl::from_url(endpoint(PATH_AUTHORIZE)),
+            jwks_url: JsonWebKeySetUrl::from_url(endpoint(PATH_JWKS)),
+            token_url: TokenUrl::from_url(endpoint(PATH_TOKEN)),
             issuer_url: IssuerUrl::from_url(self.issuer_url),
             subject: self.subject,
             client: self.client,

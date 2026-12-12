@@ -110,7 +110,8 @@ impl AuthServerBuilder {
     pub async fn build(self) -> Result<AuthServer, AuthConfigError> {
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let addr: SocketAddr = listener.local_addr()?;
-        let issuer_url = Url::parse(&format!("http://{addr}"))?;
+        let issuer_url =
+            Url::parse(&format!("http://{addr}")).expect("socket address is a valid url host");
         let client = self.client.ok_or(AuthConfigError::Missing(
             "client must be registered".to_string(),
         ))?;
