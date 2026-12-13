@@ -1,0 +1,54 @@
+# https://crates.io/docs/trusted-publishing
+# Run manually against a release-please tag (Use workflow from: Tags > vX.Y.Z).
+# plan = cargo publish --dry-run, apply = plan + publish (gated by the `publish` environment).
+name: Publish to crates.io
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: plan (dry-run) or apply (publish)
+        type: choice
+        options: [plan, apply]
+        default: plan
+
+permissions: {}
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Require v-tag matching crate version
+        run: |
+          [[ "$GITHUB_REF" == refs/tags/v* ]] || { echo "::error::must run on a v* tag, got $GITHUB_REF"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # tag=v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          [[ "v$version" == "$GITHUB_REF_NAME" ]] || { echo "::error::tag $GITHUB_REF_NAME != Cargo.toml v$version"; exit 1; }
+      - run: cargo publish --locked --dry-run
+
+  apply:
+    needs: plan
+    if: inputs.mode == 'apply'
+    runs-on: ubuntu-latest
+    environment: publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # tag=v7.0.1
+        with:
+          persist-credentials: false
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # tag=v1.0.6
+        id: auth
+      - run: cargo publish --locked
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
