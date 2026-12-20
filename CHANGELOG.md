@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/simonjanssen/oidc-mock/compare/v0.4.0...v0.4.1) (2026-12-20)
+
+
+### Features
+
+* **token:** add expires_in ([#27](https://github.com/simonjanssen/oidc-mock/issues/27)) ([8a91653](https://github.com/simonjanssen/oidc-mock/commit/8a916532306ade548eeecac8cfa132132a0d03d2))
+
 ## [0.4.0](https://github.com/simonjanssen/oidc-mock/compare/v0.3.0...v0.4.0) (2026-12-12)
 
 
