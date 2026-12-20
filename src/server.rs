@@ -24,7 +24,7 @@ use tracing::warn;
 use crate::{
     error::AuthServerError,
     state::{AuthGrant, AuthServerState},
-    utils::{form_decode, generate_code},
+    utils::{calc_expires_in, form_decode, generate_code},
 };
 
 /// OIDC discovery endpoint
@@ -193,14 +193,18 @@ pub(crate) async fn token(
         // Client Credentials Grant (Machine-to-Machine)
         // https://datatracker.ietf.org/doc/html/rfc6749#section-4.4
         CoreGrantType::ClientCredentials => {
-            let access_token = AccessToken::new(state.access_token());
+            let claims = state.access_token_claims();
+            let expires_in = calc_expires_in(claims.issue_time(), claims.expiration());
+            let access_token = AccessToken::new(state.sign(claims));
+
             // plain OAuth2 response: no id_token field at all (CoreTokenResponse would emit `"id_token": null`)
-            Ok(Json(StandardTokenResponse::<_, CoreTokenType>::new(
+            let mut token = StandardTokenResponse::<_, CoreTokenType>::new(
                 access_token,
                 CoreTokenType::Bearer,
                 EmptyExtraTokenFields {},
-            ))
-            .into_response())
+            );
+            token.set_expires_in(expires_in.as_ref());
+            Ok(Json(token).into_response())
         }
 
         // Authorization Code Grant
@@ -250,16 +254,19 @@ pub(crate) async fn token(
                 return Err(AuthServerError::InvalidGrant);
             }
 
-            let access_token = state.access_token();
+            let claims = state.access_token_claims();
+            let expires_in = calc_expires_in(claims.issue_time(), claims.expiration());
+            let access_token = state.sign(claims);
             let id_token =
                 state.sign_token(state.id_token_claims(&access_token, Some(grant.nonce.secret())));
 
-            Ok(Json(StandardTokenResponse::<_, CoreTokenType>::new(
+            let mut token = StandardTokenResponse::<_, CoreTokenType>::new(
                 AccessToken::new(access_token),
                 CoreTokenType::Bearer,
                 IdTokenFields::new(Some(id_token), EmptyExtraTokenFields {}),
-            ))
-            .into_response())
+            );
+            token.set_expires_in(expires_in.as_ref());
+            Ok(Json(token).into_response())
         }
         _ => unreachable!(),
     }
