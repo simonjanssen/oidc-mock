@@ -14,7 +14,7 @@ use openidconnect::{
     },
     url::Url,
 };
-use rsa::{RsaPrivateKey, pkcs1::EncodeRsaPrivateKey};
+use rsa::{PrivateKey, pkcs1::EncodeRsaPrivateKey};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -46,8 +46,7 @@ pub(crate) type Token = IdToken<
 
 /// Generate a new random private key in PEM-format
 fn generate_pem() -> String {
-    let private_key =
-        RsaPrivateKey::new(&mut rand::thread_rng(), 2048).expect("Failed to generate RSA key");
+    let private_key = PrivateKey::new(&mut rand::rng(), 2048).expect("Failed to generate RSA key");
     private_key
         .to_pkcs1_pem(Default::default())
         .expect("Failed to encode private key")
