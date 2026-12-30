@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2](https://github.com/simonjanssen/oidc-mock/compare/v0.4.1...v0.4.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** bump openidconnect + rsa ([#31](https://github.com/simonjanssen/oidc-mock/issues/31)) ([0d63898](https://github.com/simonjanssen/oidc-mock/commit/0d63898b4ef1aaa50d8aaa8345e5415c4a4f2347))
+
 ## [0.4.1](https://github.com/simonjanssen/oidc-mock/compare/v0.4.0...v0.4.1) (2026-12-20)
 
 
