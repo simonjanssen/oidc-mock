@@ -1,9 +1,8 @@
 use chrono::{DateTime, Utc};
-use rand::Rng;
 
 /// Generate a random 32-byte hex string
 pub(crate) fn generate_code() -> String {
-    let bytes: [u8; 32] = rand::thread_rng().r#gen();
+    let bytes: [u8; 32] = rand::random();
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 

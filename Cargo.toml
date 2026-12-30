@@ -12,23 +12,23 @@ categories = ["development-tools::testing", "authentication"]
 include = ["src/", "examples/", "tests/", "README.md", "CHANGELOG.md", "LICENSE-*"]
 
 [dependencies]
-axum = { version = "0.8.9", features = ["form", "tokio"] }
-axum-extra = { version = "0.12.6", features = ["typed-header"] }
-chrono = "0.4.46"
-openidconnect = { version = "4.0.1", default-features = false }
+axum = { version = "0.8.9", default-features = false, features = ["form", "tokio", "json", "http1"] }
+axum-extra = { version = "0.12.6", default-features = false, features = ["typed-header"] }
+chrono = { version = "0.4.46", default-features = false }
+openidconnect = { version = "4.1.1", default-features = false }
 # rand/rsa pinned to openidconnect's versions to avoid duplicate copies in the tree; bump when it does
-rand = "0.8.8"
-rsa = { version = "0.9.10", default-features = false, features = ["pem"] }
+rand = "0.10.4"
+rsa = { version = "0.10.0", default-features = false, features = ["encoding"] }
 serde = "1.0.230"
 tokio = { version = "1.54.2", default-features = false }
-tracing = "0.1.44"
+tracing = { version = "0.1.44", default-features = false }
 
 [dev-dependencies]
 anyhow = "1.0.105"
 http-body-util = "0.1.5"
 jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
-openidconnect = { version = "4.0.1", default-features = false, features = ["reqwest"] }
-reqwest = { version = "0.12.28", default-features = false, features = ["json"] }
+openidconnect = { version = "4.1.1", default-features = false, features = ["reqwest"] }
+reqwest = { version = "0.13.6", default-features = false, features = ["json", "form"] }
 serde_json = "1.0.157"
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "time"] }
 tower = { version = "0.5.3", features = ["util"] }
@@ -36,6 +36,4 @@ url = "2.5.9"
 
 # RSA key generation is very slow unoptimized
 [profile.dev.package.rsa]
-opt-level = 3
-[profile.dev.package.num-bigint-dig]
 opt-level = 3
