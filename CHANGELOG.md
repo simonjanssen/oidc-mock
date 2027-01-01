@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.5.0](https://github.com/simonjanssen/oidc-mock/compare/v0.4.2...v0.5.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **openidconnect:** upgrade to latest alpha to replace chrono with jiff ([#36](https://github.com/simonjanssen/oidc-mock/issues/36))
+
+### Bug Fixes
+
+* **openidconnect:** upgrade to latest alpha to replace chrono with jiff ([#36](https://github.com/simonjanssen/oidc-mock/issues/36)) ([13d94c0](https://github.com/simonjanssen/oidc-mock/commit/13d94c012844b7cd03d30a1d94505bcbd4fd08bb))
+
 ## [0.4.2](https://github.com/simonjanssen/oidc-mock/compare/v0.4.1...v0.4.2) (2026-12-30)
 
 
