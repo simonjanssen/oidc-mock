@@ -5,6 +5,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
+use jiff::Timestamp;
 use oidc_mock::{
     AuthServer,
     openidconnect::{Audience, IssuerUrl},
@@ -37,7 +38,7 @@ async fn main() -> Result<(), Error> {
     let expired = auth_server.sign(
         auth_server
             .access_token_claims()
-            .set_expiration(chrono::Utc::now() - Duration::from_secs(600)),
+            .set_expiration(Timestamp::now() - Duration::from_secs(600)),
     );
     let wrong_audience = auth_server.sign(
         auth_server

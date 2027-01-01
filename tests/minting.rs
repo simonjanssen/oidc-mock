@@ -2,12 +2,14 @@
 
 mod common;
 
-use chrono::{Duration, Utc};
+use std::time::Duration;
+
 use common::auth_code_server;
+use jiff::Timestamp;
+use oauth2_reqwest::ReqwestClient;
 use openidconnect::{
     AccessToken, AccessTokenHash, ClientId, IssuerUrl, Nonce,
     core::{CoreIdToken, CoreProviderMetadata},
-    reqwest,
 };
 use serde_json::Value;
 
@@ -21,7 +23,7 @@ async fn id_token_verifies_like_a_relying_party() {
         .parse()
         .unwrap();
 
-    let http = reqwest::Client::new();
+    let http = ReqwestClient::from(reqwest::Client::new());
     let issuer = IssuerUrl::from_url(server.base_url().clone());
     let metadata = CoreProviderMetadata::discover_async(issuer.clone(), &http)
         .await
@@ -48,10 +50,10 @@ async fn id_token_verifies_like_a_relying_party() {
 #[tokio::test(flavor = "multi_thread")]
 async fn sign_custom_claims() {
     let server = auth_code_server().await;
-    let exp = Utc::now() - Duration::minutes(5);
+    let exp = Timestamp::now() - Duration::from_mins(5);
     let jwt = server.sign(server.access_token_claims().set_expiration(exp));
 
     let claims: Value = jsonwebtoken::dangerous::insecure_decode_claims(&jwt).unwrap();
-    assert_eq!(claims["exp"], exp.timestamp(), "{claims}");
+    assert_eq!(claims["exp"], exp.as_second(), "{claims}");
     assert_eq!(claims["aud"], serde_json::json!(["api"]), "{claims}");
 }
