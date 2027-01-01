@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, RwLock},
 };
 
-use chrono::{Duration, Utc};
+use jiff::{Span, Timestamp};
 use openidconnect::{
     AccessToken, AccessTokenHash, AdditionalClaims, Audience, AuthUrl, ClientId, ClientSecret,
     IdToken, IdTokenClaims, IssuerUrl, JsonWebKeyId, JsonWebKeySet, JsonWebKeySetUrl, Nonce,
@@ -170,8 +170,8 @@ impl AuthServerState {
         TokenClaims::new(
             self.issuer_url.clone(),
             self.audiences.clone(),
-            Utc::now() + Duration::minutes(5),
-            Utc::now(),
+            Timestamp::now() + Span::new().minutes(5),
+            Timestamp::now(),
             StandardClaims::new(SubjectIdentifier::new(subject)),
             extra,
         )

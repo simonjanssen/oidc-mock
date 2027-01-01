@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 /// Generate a random 32-byte hex string
 pub(crate) fn generate_code() -> String {
@@ -14,12 +14,9 @@ pub(crate) fn form_decode(s: &str) -> String {
 }
 
 /// Calculate expires_in based on issue time and expiration time
-pub(crate) fn calc_expires_in(
-    iat: DateTime<Utc>,
-    exp: DateTime<Utc>,
-) -> Option<std::time::Duration> {
+pub(crate) fn calc_expires_in(iat: Timestamp, exp: Timestamp) -> Option<std::time::Duration> {
     if exp >= iat {
-        let expires_in = (exp - iat).to_std().expect("exp is greater than iat");
+        let expires_in = (exp - iat).unsigned_abs();
         Some(expires_in)
     } else {
         None
