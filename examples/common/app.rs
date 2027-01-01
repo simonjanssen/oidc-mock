@@ -6,7 +6,8 @@ use axum::{
     routing::get,
 };
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, jwk::JwkSet};
-use openidconnect::{IssuerUrl, core::CoreProviderMetadata, reqwest};
+use oauth2_reqwest::ReqwestClient;
+use openidconnect::{IssuerUrl, core::CoreProviderMetadata};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -51,6 +52,7 @@ async fn fetch_jwks(issuer_url: Url) -> Result<JwkSet, Error> {
         // Following redirects opens the client up to SSRF vulnerabilities.
         .redirect(reqwest::redirect::Policy::none())
         .build()?;
+    let http_client = ReqwestClient::from(http_client);
     let issuer_url = IssuerUrl::from_url(issuer_url);
 
     // run OIDC discovery - fetches JWKs

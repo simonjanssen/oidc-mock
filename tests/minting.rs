@@ -21,7 +21,7 @@ async fn id_token_verifies_like_a_relying_party() {
         .parse()
         .unwrap();
 
-    let http = reqwest::Client::new();
+    let http = ReqwestClient::from(reqwest::Client::new());
     let issuer = IssuerUrl::from_url(server.base_url().clone());
     let metadata = CoreProviderMetadata::discover_async(issuer.clone(), &http)
         .await
